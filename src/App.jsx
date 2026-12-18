@@ -653,7 +653,7 @@ function App() {
       const fileNameBase = (isCustomChallenge ? challenge.title : `${challenge.goal} Ks`)
         .replace(/[^a-z0-9]+/gi, "-")
         .replace(/^-|-$/g, "")
-        .toLowerCase();
+        .toLowerCase() || "challenge";
       canvas.toBlob((blob) => {
         if (!blob) {
           setDownloadError("The PNG could not be created. Please try again.");
