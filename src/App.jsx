@@ -258,6 +258,7 @@ function App() {
   const [progress, setProgress] = useState(storedSnapshot.value);
   const [now, setNow] = useState(() => Date.now());
   const [storageError, setStorageError] = useState(storedSnapshot.error);
+  const [downloadError, setDownloadError] = useState("");
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isAboutPage, setIsAboutPage] = useState(false);
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
@@ -473,6 +474,204 @@ function App() {
         [challenge.id]: {},
       },
     }));
+  }
+
+  function downloadProgressPng() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 1520;
+    const context = canvas.getContext("2d");
+
+    if (!context) {
+      setDownloadError("PNG export is unavailable in this browser.");
+      return;
+    }
+
+    const drawRoundedRect = (x, y, width, height, radius) => {
+      context.beginPath();
+      context.roundRect(x, y, width, height, radius);
+    };
+
+    try {
+      const background = context.createLinearGradient(0, 0, 1200, 1520);
+      background.addColorStop(0, "#fff7fa");
+      background.addColorStop(1, "#fce4ed");
+      context.fillStyle = background;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+
+      context.fillStyle = "rgba(255, 255, 255, 0.42)";
+      context.beginPath();
+      context.arc(92, 250, 190, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.arc(1110, 1360, 220, 0, Math.PI * 2);
+      context.fill();
+
+      context.textAlign = "center";
+      context.fillStyle = "#a44d6e";
+      context.font = '800 18px "DM Sans", sans-serif';
+      context.fillText("PIGGY SAVE · LITTLE BY LITTLE", 600, 66);
+
+      const title = isCustomChallenge
+        ? challenge.title
+        : `${formatKs(challenge.goal)} Ks`;
+      context.fillStyle = "#873554";
+      context.font =
+        '800 54px "Noto Sans Myanmar", "Myanmar Text", "Manrope", sans-serif';
+      context.fillText(title, 600, 142, 1060);
+      context.fillStyle = "#765a67";
+      context.font = '600 19px "DM Sans", sans-serif';
+      context.fillText(
+        isCustomChallenge
+          ? `${formatCompactKs(challenge.goal)} · 30-DAY SAVINGS CHALLENGE`
+          : "30-DAY PIGGY SAVING CHALLENGE",
+        600,
+        185,
+      );
+
+      drawRoundedRect(72, 222, 1056, 174, 24);
+      context.fillStyle = "rgba(255, 255, 255, 0.88)";
+      context.fill();
+      context.strokeStyle = "rgba(189, 102, 135, 0.16)";
+      context.lineWidth = 2;
+      context.stroke();
+
+      context.textAlign = "left";
+      context.fillStyle = "#873554";
+      context.font = '700 17px "DM Sans", sans-serif';
+      context.fillText("YOUR CURRENT PROGRESS", 108, 260);
+      context.fillStyle = "#765a67";
+      context.font = '600 17px "DM Sans", sans-serif';
+      context.fillText(
+        `${completedDays.length} OF 30 DAYS COMPLETE`,
+        108,
+        292,
+      );
+      context.textAlign = "right";
+      context.fillStyle = "#a44d6e";
+      context.font = '800 25px "Manrope", sans-serif';
+      context.fillText(`${percentComplete}%`, 1092, 280);
+
+      drawRoundedRect(108, 310, 984, 18, 9);
+      context.fillStyle = "#f5dbe5";
+      context.fill();
+      if (percentComplete > 0) {
+        drawRoundedRect(
+          108,
+          310,
+          Math.max(18, (984 * percentComplete) / 100),
+          18,
+          9,
+        );
+        context.fillStyle = "#bd6687";
+        context.fill();
+      }
+
+      context.textAlign = "left";
+      context.fillStyle = "#873554";
+      context.font = '700 18px "DM Sans", sans-serif';
+      context.fillText(`${formatCompactKs(savedAmount)} saved`, 108, 367);
+      context.textAlign = "right";
+      context.fillStyle = "#806d76";
+      context.font = '500 16px "DM Sans", sans-serif';
+      context.fillText(`of ${formatCompactKs(challenge.goal)}`, 1092, 367);
+
+      context.textAlign = "left";
+      context.fillStyle = "#873554";
+      context.font = '800 19px "DM Sans", sans-serif';
+      context.fillText("FEED YOUR PIGGY EVERY DAY!", 72, 445);
+      context.fillStyle = "#806d76";
+      context.font = '500 15px "DM Sans", sans-serif';
+      context.fillText("One unlocked day at a time · next day opens after 24 hours", 72, 474);
+
+      const gridTop = 500;
+      const cardWidth = 198;
+      const cardHeight = 140;
+      const gapX = 16;
+      const gapY = 16;
+
+      dailyAmounts.forEach((amount, index) => {
+        const day = index + 1;
+        const column = index % 5;
+        const row = Math.floor(index / 5);
+        const x = 72 + column * (cardWidth + gapX);
+        const y = gridTop + row * (cardHeight + gapY);
+        const isComplete = completedDays.includes(day);
+        const isAvailable = day === nextDay && isNextDayUnlocked;
+        const isWaiting = day === nextDay && !isNextDayUnlocked;
+        const statusText = isComplete
+          ? "Saved"
+          : isAvailable
+            ? "Ready to save"
+            : isWaiting
+              ? `Unlocks in ${formatCountdown(timeUntilUnlock)}`
+              : "Locked";
+
+        drawRoundedRect(x, y, cardWidth, cardHeight, 20);
+        context.fillStyle = isComplete
+          ? "#fff0f5"
+          : isAvailable
+            ? "#ffffff"
+            : "rgba(255, 255, 255, 0.72)";
+        context.fill();
+        context.strokeStyle = isAvailable
+          ? "#bd6687"
+          : "rgba(189, 102, 135, 0.2)";
+        context.lineWidth = isAvailable ? 3 : 1.5;
+        context.stroke();
+
+        context.textAlign = "center";
+        context.fillStyle = "#8d6475";
+        context.font = '700 14px "DM Sans", sans-serif';
+        context.fillText(`DAY ${day}`, x + cardWidth / 2, y + 34);
+        context.fillStyle = "#35212b";
+        context.font = '800 27px "Manrope", sans-serif';
+        context.fillText(formatKs(amount), x + cardWidth / 2, y + 73);
+        context.fillStyle = "#806d76";
+        context.font = '500 13px "DM Sans", sans-serif';
+        context.fillText("Ks", x + cardWidth / 2, y + 95);
+        context.fillStyle = isComplete
+          ? "#a44d6e"
+          : isAvailable
+            ? "#9b4767"
+            : isWaiting
+              ? "#a8783e"
+              : "#a0979b";
+        context.font = '600 12px "DM Sans", sans-serif';
+        context.fillText(statusText, x + cardWidth / 2, y + 122, cardWidth - 14);
+      });
+
+      context.textAlign = "center";
+      context.fillStyle = "#967383";
+      context.font = '500 14px "DM Sans", sans-serif';
+      context.fillText(
+        "Your savings progress · Piggy Save",
+        600,
+        canvas.height - 30,
+      );
+
+      const fileNameBase = (isCustomChallenge ? challenge.title : `${challenge.goal} Ks`)
+        .replace(/[^a-z0-9]+/gi, "-")
+        .replace(/^-|-$/g, "")
+        .toLowerCase();
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          setDownloadError("The PNG could not be created. Please try again.");
+          return;
+        }
+
+        const downloadUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = downloadUrl;
+        link.download = `piggy-save-${fileNameBase}-progress.png`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+        setDownloadError("");
+      }, "image/png");
+    } catch (error) {
+      console.error("Could not create challenge progress PNG.", error);
+      setDownloadError("The PNG could not be created. Please try again.");
+    }
   }
 
   return (
@@ -715,13 +914,22 @@ function App() {
                 Save the unlocked day; the next day opens 24 hours later.
               </p>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <button
                 className="reset-button"
                 onClick={() => setIsBreakdownOpen(true)}
                 type="button"
               >
                 Show total &amp; 30 days
+              </button>
+              <button
+                aria-label="Download the full challenge progress as a PNG"
+                className="reset-button"
+                onClick={downloadProgressPng}
+                title="Download the full challenge progress as a PNG"
+                type="button"
+              >
+                Download PNG
               </button>
               <button
                 className="reset-button"
@@ -733,6 +941,14 @@ function App() {
               </button>
             </div>
           </div>
+          {downloadError && (
+            <p
+              className="mb-4 rounded-xl border border-rose-300 bg-white/80 px-4 py-3 text-sm text-rose-900"
+              role="alert"
+            >
+              {downloadError}
+            </p>
+          )}
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
             {dailyAmounts.map((amount, index) => {
