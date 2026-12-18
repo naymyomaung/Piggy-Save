@@ -1,0 +1,1074 @@
+import { useEffect, useMemo, useState } from "react";
+
+const STORAGE_KEY = "little-by-little-savings-v1";
+const DAY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+const challenges = [
+  {
+    id: "100k",
+    goal: 100_000,
+    sourceAmounts: [
+      3000, 2000, 4000, 5000, 3000, 2000, 4000, 3000, 5000, 2000,
+      4000, 3000, 2000, 5000, 4000, 3000, 2000, 4000, 3000, 5000,
+      2000, 4000, 3000, 2000, 5000, 4000, 3000, 2000, 4000, 3000,
+    ],
+  },
+  {
+    id: "300k",
+    goal: 300_000,
+    sourceAmounts: [
+      3000, 4000, 8000, 8000, 10000, 6000, 12000, 8000, 11000, 10000,
+      13000, 8000, 11000, 14000, 10000, 8000, 11000, 13000, 10000, 14000,
+      11000, 8000, 13000, 10000, 11000, 14000, 8000, 9000, 11000, 13000,
+    ],
+  },
+  {
+    id: "500k",
+    goal: 500_000,
+    sourceAmounts: [
+      13000, 8000, 15000, 18000, 23000, 13000, 21000, 11000, 18000, 23000,
+      15000, 21000, 13000, 15000, 25000, 12000, 10000, 18000, 20000, 12000,
+      25000, 8000, 15000, 18000, 12000, 25000, 15000, 18000, 25000, 15000,
+    ],
+  },
+];
+
+const initialProgress = {
+  selectedChallenge: "100k",
+  completedDays: {},
+  completedAt: {},
+  customChallenges: [],
+};
+
+function normalizeChallengeTitle(title) {
+  const normalizedTitle =
+    typeof title === "string" ? title.trim().slice(0, 40) : "";
+  return normalizedTitle || "Custom Challenge";
+}
+
+function isValidCustomChallenge(challenge) {
+  return (
+    challenge &&
+    typeof challenge.id === "string" &&
+    challenge.id.startsWith("custom-") &&
+    Number.isSafeInteger(challenge.goal) &&
+    challenge.goal >= 3000 &&
+    challenge.goal <= 1_000_000_000 &&
+    challenge.goal % 100 === 0 &&
+    Array.isArray(challenge.dailyAmounts) &&
+    challenge.dailyAmounts.length === 30 &&
+    challenge.dailyAmounts.every(
+      (amount) => Number.isSafeInteger(amount) && amount >= 100 && amount % 100 === 0,
+    ) &&
+    challenge.dailyAmounts.reduce((sum, amount) => sum + amount, 0) ===
+      challenge.goal
+  );
+}
+
+function readProgress() {
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (!saved) return { value: initialProgress, error: "" };
+
+    const parsed = JSON.parse(saved);
+    const customChallenges = Array.isArray(parsed.customChallenges)
+      ? parsed.customChallenges
+          .filter(isValidCustomChallenge)
+          .map((challenge) => ({
+            ...challenge,
+            title: normalizeChallengeTitle(challenge.title),
+            ...(challenge.goal % 1000 === 0 &&
+            challenge.dailyAmounts.some((amount) => amount % 1000 !== 0)
+              ? { dailyAmounts: makeRandomDailyAmounts(challenge.goal) }
+              : {}),
+          }))
+      : [];
+    const allChallenges = [...challenges, ...customChallenges];
+    const selectedChallenge = allChallenges.some(
+      (challenge) => challenge.id === parsed.selectedChallenge,
+    )
+      ? parsed.selectedChallenge
+      : initialProgress.selectedChallenge;
+
+    const completedDays =
+      parsed.completedDays && typeof parsed.completedDays === "object"
+        ? Object.fromEntries(
+            allChallenges.map(({ id }) => [
+              id,
+              Array.isArray(parsed.completedDays[id])
+                ? [
+                    ...new Set(
+                      parsed.completedDays[id].filter(
+                        (day) =>
+                          Number.isInteger(day) && day >= 1 && day <= 30,
+                      ),
+                    ),
+                  ].sort((first, second) => first - second)
+                : [],
+            ]),
+          )
+        : {};
+    const storedCompletionTimes =
+      parsed.completedAt &&
+      typeof parsed.completedAt === "object" &&
+      !Array.isArray(parsed.completedAt)
+        ? parsed.completedAt
+        : {};
+    const now = Date.now();
+    const completedAt = Object.fromEntries(
+      allChallenges.map(({ id }) => {
+        const savedTimes =
+          storedCompletionTimes[id] &&
+          typeof storedCompletionTimes[id] === "object" &&
+          !Array.isArray(storedCompletionTimes[id])
+            ? storedCompletionTimes[id]
+            : {};
+
+        return [
+          id,
+          Object.fromEntries(
+            (completedDays[id] ?? []).map((day) => {
+              const timestamp = savedTimes[day];
+              return [
+                day,
+                Number.isFinite(timestamp) &&
+                timestamp > 0 &&
+                timestamp <= now
+                  ? timestamp
+                  : now - DAY_COOLDOWN_MS,
+              ];
+            }),
+          ),
+        ];
+      }),
+    );
+
+    return {
+      value: { selectedChallenge, completedDays, completedAt, customChallenges },
+      error: "",
+    };
+  } catch (error) {
+    console.error("Could not read savings progress from local storage.", error);
+    return {
+      value: initialProgress,
+      error: "We couldn't read saved progress from this browser.",
+    };
+  }
+}
+
+function formatKs(amount) {
+  return new Intl.NumberFormat("en-US").format(amount);
+}
+
+function formatCompactKs(amount) {
+  return `${new Intl.NumberFormat("en-US").format(amount)} Ks`;
+}
+
+function formatCountdown(milliseconds) {
+  const totalSeconds = Math.ceil(milliseconds / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return [hours, minutes, seconds]
+    .map((value) => String(value).padStart(2, "0"))
+    .join(":");
+}
+
+function makeDailyAmounts(sourceAmounts, goal) {
+  const sourceTotal = sourceAmounts.reduce((sum, amount) => sum + amount, 0);
+  const amounts = sourceAmounts.map((amount) =>
+    Math.max(100, Math.round((amount * goal) / sourceTotal / 100) * 100),
+  );
+  let difference = goal - amounts.reduce((sum, amount) => sum + amount, 0);
+  let index = 0;
+
+  while (difference !== 0) {
+    const adjustment = difference > 0 ? 100 : -100;
+    if (amounts[index] + adjustment > 0) {
+      amounts[index] += adjustment;
+      difference -= adjustment;
+    }
+    index = (index + 1) % amounts.length;
+  }
+
+  return amounts;
+}
+
+function makeRandomDailyAmounts(goal) {
+  const units = goal / 1000;
+  const extraUnits = units - 30;
+  const weights = Array.from({ length: 30 }, () => 0.25 + Math.random() * 1.5);
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const allocations = weights.map((weight) => (extraUnits * weight) / totalWeight);
+  const amounts = allocations.map(
+    (allocation) => (Math.floor(allocation) + 1) * 1000,
+  );
+  let remainder = extraUnits - allocations.reduce(
+    (sum, allocation) => sum + Math.floor(allocation),
+    0,
+  );
+
+  for (let index = amounts.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [amounts[index], amounts[swapIndex]] = [
+      amounts[swapIndex],
+      amounts[index],
+    ];
+  }
+
+  while (remainder > 0) {
+    const index = Math.floor(Math.random() * amounts.length);
+    amounts[index] += 1000;
+    remainder -= 1;
+  }
+
+  return amounts;
+}
+
+function PiggyIcon({ className = "" }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      viewBox="0 0 32 32"
+    >
+      <path
+        d="M25.4 12.1c-1.6-2.6-4.6-4.2-8.3-4.2-4.5 0-8.3 2.4-9.6 6.1H5.8a2 2 0 0 0-2 2v2.1a2 2 0 0 0 2 2h1.7c.8 1.6 2.1 2.8 3.9 3.6v3.1h4.2v-2.2h4.3v2.2h4.2v-4.2c1.6-1.3 2.5-3.1 2.5-5.3v-1.4l2.2-2.2v-3.7h-3.4Z"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.7"
+      />
+      <path
+        d="m9.2 11.1 1.5-3.4 4.1 1.3M21.5 13.9h.1M16.4 6.6v1.5"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.7"
+      />
+      <circle cx="21.5" cy="13.9" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function App() {
+  const [storedSnapshot] = useState(readProgress);
+  const [progress, setProgress] = useState(storedSnapshot.value);
+  const [now, setNow] = useState(() => Date.now());
+  const [storageError, setStorageError] = useState(storedSnapshot.error);
+  const [hasHydrated, setHasHydrated] = useState(false);
+  const [isAboutPage, setIsAboutPage] = useState(false);
+  const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
+  const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
+  const [isNewlyCreated, setIsNewlyCreated] = useState(false);
+  const [challengeToDelete, setChallengeToDelete] = useState(null);
+  const [customTitleInput, setCustomTitleInput] = useState("");
+  const [customTitleError, setCustomTitleError] = useState("");
+  const [customGoalInput, setCustomGoalInput] = useState("");
+  const [customGoalError, setCustomGoalError] = useState("");
+
+  const allChallenges = [...challenges, ...progress.customChallenges];
+  const challenge =
+    allChallenges.find(({ id }) => id === progress.selectedChallenge) ??
+    challenges[0];
+  const dailyAmounts = useMemo(
+    () =>
+      challenge.dailyAmounts ??
+      makeDailyAmounts(challenge.sourceAmounts, challenge.goal),
+    [challenge],
+  );
+  const completedDays = progress.completedDays[challenge.id] ?? [];
+  const savedAmount = completedDays.reduce(
+    (sum, day) => sum + dailyAmounts[day - 1],
+    0,
+  );
+  const percentComplete = Math.min(
+    100,
+    Math.round((savedAmount / challenge.goal) * 100),
+  );
+  const isCustomChallenge = challenge.id.startsWith("custom-");
+  const nextDay =
+    Array.from({ length: 30 }, (_, index) => index + 1).find(
+      (day) => !completedDays.includes(day),
+    ) ?? null;
+  const completionTimes = progress.completedAt[challenge.id] ?? {};
+  const latestCompletionTime = Math.max(
+    0,
+    ...Object.values(completionTimes).filter(Number.isFinite),
+  );
+  const nextUnlockAt =
+    nextDay !== null && completedDays.length > 0
+      ? latestCompletionTime + DAY_COOLDOWN_MS
+      : 0;
+  const isNextDayUnlocked =
+    nextDay !== null && (!nextUnlockAt || now >= nextUnlockAt);
+  const timeUntilUnlock = nextUnlockAt
+    ? Math.max(0, nextUnlockAt - now)
+    : 0;
+
+  useEffect(() => {
+    setHasHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    document.title = isAboutPage
+      ? "About | Piggy Save"
+      : isCustomChallenge
+        ? `${challenge.title} · ${formatCompactKs(challenge.goal)} | Piggy Save`
+        : `${formatCompactKs(challenge.goal)} Savings Challenge | Piggy Save`;
+  }, [challenge.goal, challenge.title, isAboutPage, isCustomChallenge]);
+
+  useEffect(() => {
+    if (!nextDay || !nextUnlockAt || nextUnlockAt <= Date.now()) return;
+
+    const intervalId = window.setInterval(() => {
+      const currentTime = Date.now();
+      setNow(currentTime);
+      if (currentTime >= nextUnlockAt) {
+        window.clearInterval(intervalId);
+      }
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [nextDay, nextUnlockAt]);
+
+  useEffect(() => {
+    if (!hasHydrated) return;
+
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+      setStorageError("");
+    } catch (error) {
+      console.error("Could not save savings progress to local storage.", error);
+      setStorageError("Progress couldn't be saved. Check your browser storage.");
+    }
+  }, [hasHydrated, progress]);
+
+  function chooseChallenge(id) {
+    setProgress((current) => ({ ...current, selectedChallenge: id }));
+    setIsAboutPage(false);
+    window.scrollTo(0, 0);
+  }
+
+  function createCustomChallenge(event) {
+    event.preventDefault();
+    const title = normalizeChallengeTitle(customTitleInput);
+    if (!customTitleInput.trim()) {
+      setCustomTitleError("Enter a title for your challenge.");
+      return;
+    }
+
+    const goal = Number(customGoalInput);
+    if (
+      !Number.isSafeInteger(goal) ||
+      goal < 30_000 ||
+      goal > 1_000_000_000 ||
+      goal % 1000 !== 0
+    ) {
+      setCustomGoalError(
+        "Enter an amount from 30,000 to 1,000,000,000 Ks in steps of 1,000.",
+      );
+      return;
+    }
+
+    const newChallenge = {
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      title,
+      goal,
+      dailyAmounts: makeRandomDailyAmounts(goal),
+    };
+
+    setProgress((current) => ({
+      ...current,
+      selectedChallenge: newChallenge.id,
+      customChallenges: [...current.customChallenges, newChallenge],
+      completedDays: {
+        ...current.completedDays,
+        [newChallenge.id]: [],
+      },
+      completedAt: {
+        ...current.completedAt,
+        [newChallenge.id]: {},
+      },
+    }));
+    setIsAboutPage(false);
+    setIsCustomModalOpen(false);
+    setCustomTitleInput("");
+    setCustomTitleError("");
+    setCustomGoalInput("");
+    setCustomGoalError("");
+    setIsNewlyCreated(true);
+    setIsBreakdownOpen(true);
+  }
+
+  function openCustomModal() {
+    setCustomTitleInput("");
+    setCustomTitleError("");
+    setCustomGoalInput("");
+    setCustomGoalError("");
+    setIsCustomModalOpen(true);
+  }
+
+  function deleteCustomChallenge() {
+    if (!challengeToDelete) return;
+
+    setProgress((current) => {
+      const completedDays = Object.fromEntries(
+        Object.entries(current.completedDays).filter(
+          ([id]) => id !== challengeToDelete.id,
+        ),
+      );
+      return {
+        ...current,
+        selectedChallenge:
+          current.selectedChallenge === challengeToDelete.id
+            ? challenges[0].id
+            : current.selectedChallenge,
+        customChallenges: current.customChallenges.filter(
+          ({ id }) => id !== challengeToDelete.id,
+        ),
+        completedDays,
+      };
+    });
+    setChallengeToDelete(null);
+  }
+
+  function completeDay(day) {
+    if (!isNextDayUnlocked || day !== nextDay) return;
+
+    setProgress((current) => {
+      const currentDays = current.completedDays[challenge.id] ?? [];
+      if (currentDays.includes(day)) return current;
+
+      return {
+        ...current,
+        completedDays: {
+          ...current.completedDays,
+          [challenge.id]: [...currentDays, day].sort(
+            (first, second) => first - second,
+          ),
+        },
+        completedAt: {
+          ...current.completedAt,
+          [challenge.id]: {
+            ...current.completedAt[challenge.id],
+            [day]: Date.now(),
+          },
+        },
+      };
+    });
+  }
+
+  function resetChallenge() {
+    setProgress((current) => ({
+      ...current,
+      completedDays: {
+        ...current.completedDays,
+        [challenge.id]: [],
+      },
+      completedAt: {
+        ...current.completedAt,
+        [challenge.id]: {},
+      },
+    }));
+  }
+
+  return (
+    <main className="relative min-h-screen overflow-x-clip px-4 py-8 text-rose-950 sm:px-7 sm:py-12">
+      <div aria-hidden="true" className="background-orb orb-one" />
+      <div aria-hidden="true" className="background-orb orb-two" />
+      <div aria-hidden="true" className="background-orb orb-three" />
+
+      <div className="relative mx-auto max-w-6xl">
+        <div className="challenge-sticky-header">
+          <nav
+            aria-label="Main navigation"
+            className="challenge-navbar"
+          >
+            <a aria-label="Piggy Save home" className="brand-lockup" href="/">
+              <span className="brand-icon">
+                <PiggyIcon className="h-6 w-6" />
+              </span>
+              <span>
+                <strong>Piggy Save</strong>
+                <small>little by little</small>
+              </span>
+            </a>
+            <div className="challenge-nav-links">
+              {challenges.map((option) => {
+                const isSelected =
+                  !isAboutPage && option.id === challenge.id;
+                return (
+                  <div className="challenge-nav-item" key={option.id}>
+                    <button
+                      aria-pressed={isSelected}
+                      className={`challenge-nav-link ${isSelected ? "challenge-nav-link-active" : ""}`}
+                      onClick={() => chooseChallenge(option.id)}
+                      type="button"
+                    >
+                      {formatKs(option.goal / 1000)}k
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                aria-current={isAboutPage ? "page" : undefined}
+                className={`challenge-nav-link ${isAboutPage ? "challenge-nav-link-active" : ""}`}
+                onClick={() => {
+                  setIsAboutPage(true);
+                  window.scrollTo(0, 0);
+                }}
+                type="button"
+              >
+                About
+              </button>
+            </div>
+            <button
+              className="challenge-create-button"
+              onClick={openCustomModal}
+              type="button"
+            >
+              <span aria-hidden="true">+</span> New custom
+            </button>
+          </nav>
+
+          {progress.customChallenges.length > 0 && (
+            <div className="challenge-subbar">
+              <nav
+                aria-label="Custom challenge links"
+                className="custom-subnav"
+              >
+                <span className="subbar-label">
+                  <span className="subbar-dot" />
+                  <span>Custom challenges</span>
+                </span>
+                <div className="custom-subnav-links">
+                  {progress.customChallenges.map((option) => {
+                    const isSelected = option.id === challenge.id;
+                    return (
+                      <span className="custom-subnav-item" key={option.id}>
+                        <button
+                          aria-pressed={isSelected}
+                          className={`custom-subnav-link ${isSelected ? "custom-subnav-link-active" : ""}`}
+                          onClick={() => chooseChallenge(option.id)}
+                          type="button"
+                        >
+                          <span>{option.title}</span>
+                        </button>
+                        <button
+                          aria-label={`Delete ${option.title} challenge, ${formatCompactKs(option.goal)}`}
+                          className="challenge-delete-button"
+                          onClick={() => setChallengeToDelete(option)}
+                          title="Delete custom challenge"
+                          type="button"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              </nav>
+            </div>
+          )}
+        </div>
+
+        {isAboutPage ? (
+          <section
+            aria-labelledby="about-title"
+            className="about-page animate-fade-up"
+          >
+            <header className="about-heading">
+              <span className="about-kicker">About Piggy Save</span>
+              <h1 id="about-title">
+                2027 မှာ ငွေစုတဲ့ အလေ့အကျင့်လေးဖြစ်အောင် ကြိုးစားကြည့်ပါ။ 🦢
+              </h1>
+            </header>
+            <div className="about-card">
+              <p className="about-reminder">
+                <strong>reminder :</strong> ဒီနေ့ စုထားတဲ့ ငွေသေးသေးလေးတွေက
+                ကိုယ်လိုအပ်တဲ့အချိန်ရောက်တဲ့အခါ ဘယ်သူဆီမှာ မျက်နှာငယ်စရာမလိုပဲ
+                သုံးနိုင်မဲ့ အားကိုးရာလေးတွေဖြစ်လာမှာပါ။
+              </p>
+              <p className="about-therefore">ဒါကြောင့်</p>
+              <ul className="about-list">
+                <li>
+                  <span aria-hidden="true">♡</span>
+                  <strong>ဝင်ငွေရတာနဲ့ အရင်ဆုံးစုပါ။</strong>
+                </li>
+                <li>
+                  <span aria-hidden="true">♡</span>
+                  <strong>မလိုအပ်တာတွေ ဝယ်ဖို့ စိတ်ကိုထိန်းပါ။</strong>
+                </li>
+                <li>
+                  <span aria-hidden="true">♡</span>
+                  <strong>ပမာဏနည်းနည်းလေးပဲဖြစ်ဖြစ် ပုံမှန်စုပါ။</strong>
+                </li>
+                <li>
+                  <span aria-hidden="true">♡</span>
+                  <strong>ကိုယ့်ရဲ့ Financial Goals တွေ သတ်မှတ်ထားပါ။</strong>
+                </li>
+                <li>
+                  <span aria-hidden="true">♡</span>
+                  <strong>အနာဂတ်အတွက် ကိုယ့်ကိုယ်ကို တာဝန်ယူပါ။</strong>
+                </li>
+              </ul>
+              <p className="about-ending">
+                တစ်နေ့ကျရင် အတိတ်က ကိုယ့်ကိုယ်ကို ကျေးဇူးတင်မိစေဖို့ ဒီနေ့ကစပြီး
+                ငွေစုပါ။
+              </p>
+              <p className="about-credit">
+                Idea by <strong>Rain Study Diary</strong>
+              </p>
+            </div>
+          </section>
+        ) : (
+          <>
+        <header className="animate-fade-up mt-8 text-center">
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/50 px-4 py-2 text-[10px] font-bold uppercase tracking-[0.24em] text-rose-800 shadow-sm backdrop-blur">
+            <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+            Your little savings ritual
+          </div>
+          <h1 className="font-display text-4xl font-extrabold tracking-[0.12em] text-rose-700 drop-shadow-sm sm:text-6xl">
+            {isCustomChallenge ? (
+              challenge.title
+            ) : (
+              <>
+                {formatKs(challenge.goal)}
+                <span className="ml-2 text-2xl font-semibold tracking-[0.2em] sm:text-4xl">
+                  Ks
+                </span>
+              </>
+            )}
+          </h1>
+          {isCustomChallenge && (
+            <p className="mt-2 text-lg font-bold text-rose-800">
+              {formatCompactKs(challenge.goal)}
+            </p>
+          )}
+          <p className="mt-3 text-xs font-semibold uppercase tracking-[0.32em] text-slate-800 sm:text-sm">
+            30 days · piggy saving challenge
+          </p>
+        </header>
+
+        <section
+          aria-label="Savings progress"
+          className="progress-panel animate-fade-up mt-6"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="piggy-bubble">
+                <PiggyIcon className="h-7 w-7" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-rose-950">Look at you go!</p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {completedDays.length} of 30 days complete
+                </p>
+              </div>
+            </div>
+            <span className="rounded-full bg-rose-100 px-3 py-1.5 text-xs font-bold text-rose-800">
+              {percentComplete}%
+            </span>
+          </div>
+          <div
+            aria-label={`${percentComplete}% saved`}
+            aria-valuemax="100"
+            aria-valuemin="0"
+            aria-valuenow={percentComplete}
+            className="progress-track mt-4"
+            role="progressbar"
+          >
+            <div
+              className="progress-fill"
+              style={{ width: `${percentComplete}%` }}
+            />
+          </div>
+          <div className="mt-2 flex items-center justify-between text-xs">
+            <span className="font-bold text-rose-800">
+              {formatCompactKs(savedAmount)} saved
+            </span>
+            <span className="text-slate-500">
+              of {formatCompactKs(challenge.goal)}
+            </span>
+          </div>
+        </section>
+
+        {storageError && (
+          <p
+            className="mt-4 rounded-xl border border-rose-300 bg-white/80 px-4 py-3 text-center text-sm text-rose-900"
+            role="status"
+          >
+            {storageError}
+          </p>
+        )}
+
+        <section className="mt-8 sm:mt-10">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3 px-1">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.26em] text-rose-800">
+                Feed your piggy every day!
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Save the unlocked day; the next day opens 24 hours later.
+              </p>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                className="reset-button"
+                onClick={() => setIsBreakdownOpen(true)}
+                type="button"
+              >
+                Show total &amp; 30 days
+              </button>
+              <button
+                className="reset-button"
+                disabled={completedDays.length === 0}
+                onClick={resetChallenge}
+                type="button"
+              >
+                Reset this goal
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
+            {dailyAmounts.map((amount, index) => {
+              const day = index + 1;
+              const isComplete = completedDays.includes(day);
+              const isAvailable = day === nextDay && isNextDayUnlocked;
+              const isWaiting = day === nextDay && !isNextDayUnlocked;
+              const statusText = isComplete
+                ? "Saved"
+                : isAvailable
+                  ? "Ready to save"
+                  : isWaiting
+                    ? `Unlocks in ${formatCountdown(timeUntilUnlock)}`
+                    : "Locked";
+              return (
+                <button
+                  aria-label={`Day ${day}, ${formatKs(amount)} Ks, ${statusText}`}
+                  aria-pressed={isComplete}
+                  className={`day-card ${isComplete ? "day-card-complete" : isAvailable ? "day-card-ready" : "day-card-locked"}`}
+                  disabled={!isAvailable}
+                  key={`${challenge.id}-${day}`}
+                  onClick={() => completeDay(day)}
+                  type="button"
+                >
+                  <span className="day-icon-wrap">
+                    {isComplete ? (
+                      <svg
+                        aria-hidden="true"
+                        className="h-5 w-5"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          d="m5 12.5 4.2 4.2L19 7"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2"
+                        />
+                      </svg>
+                    ) : isAvailable ? (
+                      <PiggyIcon className="h-5 w-5" />
+                    ) : (
+                      <svg
+                        aria-hidden="true"
+                        className="h-5 w-5"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <rect
+                          height="10"
+                          rx="2"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          width="14"
+                          x="5"
+                          y="10"
+                        />
+                        <path
+                          d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v2"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeWidth="1.8"
+                        />
+                      </svg>
+                    )}
+                  </span>
+                  <span className="mt-1 text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">
+                    Day {day}
+                  </span>
+                  <span className="mt-0.5 text-lg font-bold leading-tight text-slate-900">
+                    {formatKs(amount)}
+                  </span>
+                  <span className="text-[10px] font-medium tracking-wide text-slate-500">
+                    Ks
+                  </span>
+                  <span
+                    className={`day-card-status ${isComplete ? "day-card-status-complete" : isAvailable ? "day-card-status-ready" : isWaiting ? "day-card-status-waiting" : "day-card-status-locked"}`}
+                  >
+                    {statusText}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <footer className="pb-4 pt-8 text-center text-[11px] text-slate-500">
+          Little steps add up. Your progress stays on this device.
+        </footer>
+          </>
+        )}
+      </div>
+
+      {isCustomModalOpen && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsCustomModalOpen(false);
+            }
+          }}
+        >
+          <section
+            aria-labelledby="custom-challenge-title"
+            aria-modal="true"
+            className="challenge-modal"
+            role="dialog"
+          >
+            <button
+              aria-label="Close custom challenge form"
+              className="modal-close"
+              onClick={() => setIsCustomModalOpen(false)}
+              type="button"
+            >
+              ×
+            </button>
+            <div className="piggy-bubble mx-auto mb-4">
+              <PiggyIcon className="h-7 w-7" />
+            </div>
+            <h2
+              className="text-center font-display text-2xl font-extrabold text-rose-900"
+              id="custom-challenge-title"
+            >
+              Make it your own
+            </h2>
+            <p className="mx-auto mt-2 max-w-sm text-center text-sm leading-6 text-slate-600">
+              Give your challenge a name and total goal. We’ll randomly split
+              the goal into 30 daily amounts that add up exactly.
+            </p>
+            <form className="mt-6" onSubmit={createCustomChallenge}>
+              <label
+                className="mb-2 block text-sm font-bold text-rose-950"
+                htmlFor="custom-challenge-name"
+              >
+                Challenge title
+              </label>
+              <div className="goal-input-wrap">
+                <input
+                  autoFocus
+                  aria-describedby={
+                    customTitleError ? "custom-title-error" : undefined
+                  }
+                  aria-invalid={Boolean(customTitleError)}
+                  id="custom-challenge-name"
+                  maxLength={40}
+                  onChange={(event) => {
+                    setCustomTitleInput(event.target.value);
+                    setCustomTitleError("");
+                  }}
+                  placeholder="e.g. New laptop fund"
+                  type="text"
+                  value={customTitleInput}
+                />
+              </div>
+              {customTitleError && (
+                <p
+                  className="mt-2 text-sm font-medium text-rose-800"
+                  id="custom-title-error"
+                  role="alert"
+                >
+                  {customTitleError}
+                </p>
+              )}
+              <label
+                className="mb-2 mt-4 block text-sm font-bold text-rose-950"
+                htmlFor="custom-goal"
+              >
+                Total savings goal
+              </label>
+              <div className="goal-input-wrap">
+                <input
+                  id="custom-goal"
+                  inputMode="numeric"
+                  max="1000000000"
+                  min="30000"
+                  onChange={(event) => {
+                    setCustomGoalInput(event.target.value);
+                    setCustomGoalError("");
+                  }}
+                  placeholder="e.g. 250000"
+                  step="1000"
+                  type="number"
+                  value={customGoalInput}
+                />
+                <span>Ks</span>
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                Minimum 30,000 Ks · amount must be in steps of 1,000 Ks
+              </p>
+              {customGoalError && (
+                <p className="mt-3 text-sm font-medium text-rose-800" role="alert">
+                  {customGoalError}
+                </p>
+              )}
+              <button className="modal-primary mt-6 w-full" type="submit">
+                Randomly assign 30 days
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {isBreakdownOpen && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsBreakdownOpen(false);
+            }
+          }}
+        >
+          <section
+            aria-labelledby="breakdown-title"
+            aria-modal="true"
+            className="challenge-modal breakdown-modal"
+            role="dialog"
+          >
+            <button
+              aria-label="Close savings total"
+              className="modal-close"
+              onClick={() => setIsBreakdownOpen(false)}
+              type="button"
+            >
+              ×
+            </button>
+            <p className="text-center text-[10px] font-bold uppercase tracking-[0.25em] text-rose-800">
+              Your 30-day plan
+            </p>
+            <h2
+              className="mt-1 text-center font-display text-3xl font-extrabold text-rose-900"
+              id="breakdown-title"
+            >
+              {formatCompactKs(challenge.goal)}
+            </h2>
+            <div className="total-summary mt-5">
+              <div>
+                <span>Saved so far</span>
+                <strong>{formatCompactKs(savedAmount)}</strong>
+              </div>
+              <div>
+                <span>Still to save</span>
+                <strong>{formatCompactKs(challenge.goal - savedAmount)}</strong>
+              </div>
+            </div>
+            {isNewlyCreated && (
+              <p className="creation-success mt-4" role="status">
+                <span aria-hidden="true">✓</span>
+                  {challenge.title} created successfully!
+              </p>
+            )}
+            <div className="breakdown-list mt-5">
+              {dailyAmounts.map((amount, index) => {
+                const day = index + 1;
+                const isComplete = completedDays.includes(day);
+                return (
+                  <div
+                    className={`breakdown-row ${isComplete ? "breakdown-row-complete" : ""}`}
+                    key={`breakdown-${challenge.id}-${day}`}
+                  >
+                    <span>Day {day}</span>
+                    <strong>{formatCompactKs(amount)}</strong>
+                    <span>{isComplete ? "Saved" : "To go"}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <button
+              className="modal-primary mt-5 w-full"
+              onClick={() => {
+                setIsBreakdownOpen(false);
+                setIsNewlyCreated(false);
+              }}
+              type="button"
+            >
+              Back to challenge
+            </button>
+          </section>
+        </div>
+      )}
+
+      {challengeToDelete && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setChallengeToDelete(null);
+            }
+          }}
+        >
+          <section
+            aria-labelledby="delete-challenge-title"
+            aria-modal="true"
+            className="challenge-modal delete-modal"
+            role="dialog"
+          >
+            <button
+              aria-label="Cancel delete"
+              className="modal-close"
+              onClick={() => setChallengeToDelete(null)}
+              type="button"
+            >
+              ×
+            </button>
+            <h2
+              className="text-center font-display text-2xl font-extrabold text-rose-900"
+              id="delete-challenge-title"
+            >
+              Delete this challenge?
+            </h2>
+            <p className="mt-3 text-center text-sm leading-6 text-slate-600">
+              This will remove “{challengeToDelete.title}” (
+              {formatCompactKs(challengeToDelete.goal)}) and its saved-day
+              progress from this device.
+            </p>
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                className="modal-secondary"
+                onClick={() => setChallengeToDelete(null)}
+                type="button"
+              >
+                Keep it
+              </button>
+              <button
+                className="modal-danger"
+                onClick={deleteCustomChallenge}
+                type="button"
+              >
+                Delete challenge
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </main>
+  );
+}
+
+export default App;
