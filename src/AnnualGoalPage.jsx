@@ -317,7 +317,7 @@ function AnnualGoalPage() {
       context.fillStyle = "#a44d6e";
       context.textAlign = "center";
       context.font = '800 18px "DM Sans", sans-serif';
-      context.fillText("PIGGY SAVE · 12-MONTH SAVINGS PLAN", 600, 58);
+      context.fillText("PIGGY SAVE · MONTHLY SAVINGS GOAL", 600, 58);
       context.fillStyle = "#873554";
       context.font = '800 48px "Manrope", sans-serif';
       context.fillText(goal.title, 600, 126, 1060);
@@ -440,7 +440,7 @@ function AnnualGoalPage() {
   if (isLoading) {
     return (
       <section aria-live="polite" className="annual-goal-empty">
-        <p>Loading your 12-month goal…</p>
+        <p>Loading your monthly goal…</p>
       </section>
     );
   }
@@ -448,7 +448,7 @@ function AnnualGoalPage() {
   return (
     <section aria-labelledby="annual-goal-page-title" className="annual-goal-page">
       <header className="annual-goal-heading">
-        <span className="about-kicker">12-month savings plan</span>
+        <span className="about-kicker">Monthly savings goal</span>
         <h1 id="annual-goal-page-title">A little saved each month adds up.</h1>
         <p>Set a goal, record your monthly savings, and watch your progress grow.</p>
       </header>
@@ -473,7 +473,7 @@ function AnnualGoalPage() {
           <div aria-hidden="true" className="annual-empty-art">
             12
           </div>
-          <h2>Start your 12-month goal</h2>
+          <h2>Start your monthly goal</h2>
           <p>
             Add a title, target, and optional image. Your savings are stored
             privately in this browser.
@@ -502,7 +502,7 @@ function AnnualGoalPage() {
                 )}
               </div>
               <div className="annual-goal-details">
-                <p className="annual-goal-eyebrow">MY 12-MONTH GOAL</p>
+                <p className="annual-goal-eyebrow">MY MONTHLY GOAL</p>
                 <h2>{goal.title}</h2>
                 {goal.description && <p className="annual-goal-description">{goal.description}</p>}
                 <p className="annual-goal-period">
@@ -740,7 +740,7 @@ function AnnualGoalPage() {
                   ? "Saving…"
                   : isEditingGoal
                     ? "Save changes"
-                    : "Create 12-month goal"}
+                    : "Create monthly goal"}
               </button>
             </form>
           </section>

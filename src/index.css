@@ -854,6 +854,181 @@ button {
   margin-top: 0.7rem;
 }
 
+.home-dashboard {
+  max-width: 62rem;
+  margin: 2rem auto 0;
+  padding-bottom: 2rem;
+}
+
+.home-dashboard-heading {
+  max-width: 42rem;
+  margin: 0 auto 1.5rem;
+  text-align: center;
+}
+
+.home-dashboard-heading h1 {
+  color: #873554;
+  font-family: "Manrope", sans-serif;
+  font-size: clamp(1.7rem, 4vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.home-dashboard-heading > p {
+  margin-top: 0.55rem;
+  color: #8d5368;
+  font-size: 0.86rem;
+}
+
+.home-dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.home-summary-card,
+.home-achievements {
+  border: 1px solid rgb(255 255 255 / 90%);
+  border-radius: 1.2rem;
+  background: rgb(255 255 255 / 78%);
+  padding: 1.25rem;
+  box-shadow: 0 12px 35px rgb(135 53 84 / 7%);
+  backdrop-filter: blur(12px);
+}
+
+.home-summary-card {
+  display: flex;
+  min-height: 16rem;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.home-summary-card-heading,
+.home-achievements-heading {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.home-summary-card-heading h2 {
+  margin-top: 0.3rem;
+  color: #6d2948;
+  font-family: "Manrope", sans-serif;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.home-summary-icon {
+  display: grid;
+  width: 2.7rem;
+  height: 2.7rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #efd0db;
+  border-radius: 0.9rem;
+  background: #fff0f5;
+  color: #a44d6e;
+  font-family: "Manrope", sans-serif;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.home-summary-primary {
+  margin-top: 1.4rem;
+  color: #6d2948;
+  font-family: "Manrope", sans-serif;
+  font-size: 1.65rem;
+  font-weight: 800;
+}
+
+.home-summary-primary > span {
+  color: #8d5368;
+  font-family: "DM Sans", sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.home-summary-progress-track {
+  width: 100%;
+  height: 0.6rem;
+  margin-top: 0.65rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #f7dce6;
+}
+
+.home-summary-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #e99ab8, #bd6687);
+  transition: width 240ms ease;
+}
+
+.home-summary-detail,
+.home-summary-empty {
+  margin-top: 0.65rem;
+  color: #8d5368;
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
+.home-summary-card > .annual-secondary-button {
+  margin-top: auto;
+  padding-top: 0.8rem;
+}
+
+.home-dashboard-error {
+  margin-top: 1rem;
+  color: #873554;
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
+.home-dashboard-error .annual-text-button {
+  margin-top: 0.4rem;
+}
+
+.home-achievements {
+  margin-top: 1rem;
+}
+
+.home-achievements-heading h2 {
+  margin-top: 0.3rem;
+  color: #6d2948;
+  font-family: "Manrope", sans-serif;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.home-achievements-heading > strong {
+  color: #a44d6e;
+  font-size: 0.85rem;
+}
+
+.home-badge-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.home-badge-icon {
+  width: 4.25rem;
+  aspect-ratio: 3 / 2;
+  border: 1px solid rgb(189 102 135 / 20%);
+  border-radius: 0.7rem;
+  background-image: url("/badge-foods.jpg");
+  background-repeat: no-repeat;
+  background-size: 400% 400%;
+  box-shadow: 0 4px 12px rgb(135 53 84 / 10%);
+}
+
+.home-achievements > .annual-text-button {
+  margin-top: 1rem;
+}
+
 .badge-page {
   margin: 2rem auto 0;
   padding-bottom: 2rem;
@@ -879,101 +1054,25 @@ button {
   font-size: 0.86rem;
 }
 
-.badge-progress-card {
-  max-width: 52rem;
-  margin: 0 auto 1.35rem;
-  border: 1px solid rgb(255 255 255 / 90%);
-  border-radius: 1.2rem;
-  background: rgb(255 255 255 / 78%);
-  padding: 1.15rem 1.25rem;
-  box-shadow: 0 12px 35px rgb(135 53 84 / 7%);
-  backdrop-filter: blur(12px);
+.badge-group + .badge-group {
+  margin-top: 1.6rem;
 }
 
-.badge-progress-heading {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.7rem;
+.badge-group-heading {
+  margin-bottom: 0.75rem;
 }
 
-.badge-progress-heading h2 {
-  margin-top: 0.25rem;
+.badge-group-heading h2 {
   color: #6d2948;
   font-family: "Manrope", sans-serif;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   font-weight: 800;
 }
 
-.badge-progress-heading > p {
+.badge-group-heading p {
+  margin-top: 0.25rem;
   color: #8d5368;
-  font-size: 0.72rem;
-  text-align: right;
-}
-
-.badge-progress-track {
-  max-width: none;
-}
-
-.badge-source-progress {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
-  margin-top: 0.85rem;
-}
-
-.badge-source-progress > div {
-  display: grid;
-  gap: 0.2rem;
-  border: 1px solid rgb(189 102 135 / 14%);
-  border-radius: 0.75rem;
-  background: rgb(255 255 255 / 62%);
-  padding: 0.65rem 0.75rem;
-}
-
-.badge-source-progress span,
-.badge-source-progress small {
-  color: #987b88;
-  font-size: 0.64rem;
-}
-
-.badge-source-progress strong {
-  color: #6d2948;
-  font-size: 0.78rem;
-}
-
-.badge-source-progress small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.badge-progress-note {
-  margin-top: 0.6rem;
-  color: #8d5368;
-  font-size: 0.72rem;
-}
-
-.badge-no-goal {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 0.9rem;
-  border-top: 1px solid rgb(189 102 135 / 14%);
-  padding-top: 0.85rem;
-}
-
-.badge-no-goal > p {
-  max-width: 39rem;
-  color: #8d5368;
-  font-size: 0.75rem;
-  line-height: 1.55;
-}
-
-.badge-no-goal .annual-primary-button {
-  flex: 0 0 auto;
+  font-size: 0.74rem;
 }
 
 .badge-grid {
@@ -1759,7 +1858,6 @@ button {
 .annual-secondary-button:focus-visible,
 .annual-danger-button:focus-visible,
 .annual-month-card:focus-visible,
-.badge-no-goal .annual-primary-button:focus-visible,
 .annual-text-button:focus-visible,
 .annual-file-input:focus-visible {
   outline: 3px solid #a44d6e;
@@ -1916,6 +2014,10 @@ button {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .home-dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .badge-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1975,42 +2077,6 @@ button {
   .badge-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.65rem;
-  }
-
-  .badge-progress-card {
-    padding: 0.95rem;
-  }
-
-  .badge-source-progress {
-    gap: 0.45rem;
-  }
-
-  .badge-source-progress > div {
-    padding: 0.55rem;
-  }
-
-  .badge-source-progress strong {
-    font-size: 0.69rem;
-  }
-
-  .badge-progress-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .badge-progress-heading > p {
-    text-align: left;
-  }
-
-  .badge-no-goal {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 0.7rem;
-  }
-
-  .badge-no-goal .annual-primary-button {
-    width: 100%;
   }
 
   .badge-card-details {

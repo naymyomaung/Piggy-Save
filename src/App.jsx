@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import AnnualGoalPage from "./AnnualGoalPage.jsx";
 import BadgesPage from "./BadgesPage.jsx";
+import HomeDashboard from "./HomeDashboard.jsx";
 
 const STORAGE_KEY = "little-by-little-savings-v1";
 const DAY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -271,6 +272,7 @@ function App() {
   const [storageError, setStorageError] = useState(storedSnapshot.error);
   const [downloadError, setDownloadError] = useState("");
   const [hasHydrated, setHasHydrated] = useState(false);
+  const [isDashboardPage, setIsDashboardPage] = useState(true);
   const [isAboutPage, setIsAboutPage] = useState(false);
   const [isAnnualGoalPage, setIsAnnualGoalPage] = useState(false);
   const [isBadgesPage, setIsBadgesPage] = useState(false);
@@ -375,13 +377,16 @@ function App() {
       : isBadgesPage
         ? "Savings Badges | Piggy Save"
         : isAnnualGoalPage
-          ? "12-Month Savings Goal | Piggy Save"
-          : isCustomChallenge
-            ? `${challenge.title} · ${formatCompactKs(challenge.goal)} | Piggy Save`
-            : `${formatCompactKs(challenge.goal)} Savings Challenge | Piggy Save`;
+          ? "Monthly Goal | Piggy Save"
+          : isDashboardPage
+            ? "Home | Piggy Save"
+            : isCustomChallenge
+              ? `${challenge.title} · ${formatCompactKs(challenge.goal)} | Piggy Save`
+              : `${formatCompactKs(challenge.goal)} Savings Challenge | Piggy Save`;
   }, [
     challenge.goal,
     challenge.title,
+    isDashboardPage,
     isAboutPage,
     isAnnualGoalPage,
     isBadgesPage,
@@ -416,6 +421,7 @@ function App() {
 
   function chooseChallenge(id) {
     setProgress((current) => ({ ...current, selectedChallenge: id }));
+    setIsDashboardPage(false);
     setIsAboutPage(false);
     setIsAnnualGoalPage(false);
     setIsBadgesPage(false);
@@ -465,7 +471,10 @@ function App() {
         [newChallenge.id]: {},
       },
     }));
+    setIsDashboardPage(false);
     setIsAboutPage(false);
+    setIsAnnualGoalPage(false);
+    setIsBadgesPage(false);
     setIsCustomModalOpen(false);
     setCustomTitleInput("");
     setCustomTitleError("");
@@ -788,6 +797,22 @@ function App() {
               </span>
             </button>
             <div className="challenge-nav-links" id="main-navigation-links">
+              <button
+                aria-current={isDashboardPage ? "page" : undefined}
+                className={`challenge-nav-link ${isDashboardPage ? "challenge-nav-link-active" : ""}`}
+                onClick={() => {
+                  setIsDashboardPage(true);
+                  setIsAboutPage(false);
+                  setIsAnnualGoalPage(false);
+                  setIsBadgesPage(false);
+                  setIsChallengeMenuOpen(false);
+                  setIsMobileNavOpen(false);
+                  window.scrollTo(0, 0);
+                }}
+                type="button"
+              >
+                Home
+              </button>
               <div
                 className={`challenge-picker ${isChallengeMenuOpen ? "challenge-picker-open" : ""}`}
                 onPointerLeave={(event) => {
@@ -800,7 +825,7 @@ function App() {
                 <button
                   aria-controls="challenge-picker-options"
                   aria-expanded={isChallengeMenuOpen}
-                  className={`challenge-nav-link challenge-picker-trigger ${!isAboutPage && !isAnnualGoalPage && !isBadgesPage ? "challenge-nav-link-active" : ""}`}
+                  className={`challenge-nav-link challenge-picker-trigger ${!isDashboardPage && !isAboutPage && !isAnnualGoalPage && !isBadgesPage ? "challenge-nav-link-active" : ""}`}
                   onClick={() =>
                     setIsChallengeMenuOpen((isOpen) => !isOpen)
                   }
@@ -824,6 +849,7 @@ function App() {
                     </span>
                     {challenges.map((option) => {
                       const isSelected =
+                        !isDashboardPage &&
                         !isAboutPage &&
                         !isAnnualGoalPage &&
                         !isBadgesPage &&
@@ -848,6 +874,7 @@ function App() {
                         </span>
                         {progress.customChallenges.map((option) => {
                           const isSelected =
+                            !isDashboardPage &&
                             !isAboutPage &&
                             !isAnnualGoalPage &&
                             !isBadgesPage &&
@@ -894,24 +921,10 @@ function App() {
                 )}
               </div>
               <button
-                aria-current={isAboutPage ? "page" : undefined}
-                className={`challenge-nav-link ${isAboutPage ? "challenge-nav-link-active" : ""}`}
-                onClick={() => {
-                  setIsAboutPage(true);
-                  setIsAnnualGoalPage(false);
-                  setIsBadgesPage(false);
-                  setIsChallengeMenuOpen(false);
-                  setIsMobileNavOpen(false);
-                  window.scrollTo(0, 0);
-                }}
-                type="button"
-              >
-                About
-              </button>
-              <button
                 aria-current={isAnnualGoalPage ? "page" : undefined}
                 className={`challenge-nav-link ${isAnnualGoalPage ? "challenge-nav-link-active" : ""}`}
                 onClick={() => {
+                  setIsDashboardPage(false);
                   setIsAboutPage(false);
                   setIsAnnualGoalPage(true);
                   setIsBadgesPage(false);
@@ -921,12 +934,13 @@ function App() {
                 }}
                 type="button"
               >
-                12-month goal
+                Monthly Goal
               </button>
               <button
                 aria-current={isBadgesPage ? "page" : undefined}
                 className={`challenge-nav-link ${isBadgesPage ? "challenge-nav-link-active" : ""}`}
                 onClick={() => {
+                  setIsDashboardPage(false);
                   setIsAboutPage(false);
                   setIsAnnualGoalPage(false);
                   setIsBadgesPage(true);
@@ -938,11 +952,56 @@ function App() {
               >
                 Badges
               </button>
+              <button
+                aria-current={isAboutPage ? "page" : undefined}
+                className={`challenge-nav-link ${isAboutPage ? "challenge-nav-link-active" : ""}`}
+                onClick={() => {
+                  setIsDashboardPage(false);
+                  setIsAboutPage(true);
+                  setIsAnnualGoalPage(false);
+                  setIsBadgesPage(false);
+                  setIsChallengeMenuOpen(false);
+                  setIsMobileNavOpen(false);
+                  window.scrollTo(0, 0);
+                }}
+                type="button"
+              >
+                About
+              </button>
             </div>
           </nav>
         </div>
 
-        {isAboutPage ? (
+        {isDashboardPage ? (
+          <HomeDashboard
+            challengeGoal={challenge.goal}
+            challengeName={
+              isCustomChallenge
+                ? challenge.title
+                : `${formatCompactKs(challenge.goal)} challenge`
+            }
+            challengeSavedAmount={savedAmount}
+            completedDayCount={completedDays.length}
+            onOpenBadges={() => {
+              setIsDashboardPage(false);
+              setIsAboutPage(false);
+              setIsAnnualGoalPage(false);
+              setIsBadgesPage(true);
+              window.scrollTo(0, 0);
+            }}
+            onOpenChallenge={() => {
+              setIsDashboardPage(false);
+              window.scrollTo(0, 0);
+            }}
+            onOpenGoal={() => {
+              setIsDashboardPage(false);
+              setIsAboutPage(false);
+              setIsAnnualGoalPage(true);
+              setIsBadgesPage(false);
+              window.scrollTo(0, 0);
+            }}
+          />
+        ) : isAboutPage ? (
           <section
             aria-labelledby="about-title"
             className="about-page animate-fade-up"
@@ -994,14 +1053,7 @@ function App() {
         ) : isAnnualGoalPage ? (
           <AnnualGoalPage />
         ) : isBadgesPage ? (
-          <BadgesPage
-            onCreateGoal={() => {
-              setIsAboutPage(false);
-              setIsAnnualGoalPage(true);
-              setIsBadgesPage(false);
-              window.scrollTo(0, 0);
-            }}
-          />
+          <BadgesPage completedDayCount={completedDays.length} />
         ) : (
           <>
         <header className="animate-fade-up mt-8 text-center">
