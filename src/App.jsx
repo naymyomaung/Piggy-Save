@@ -561,14 +561,23 @@ function App() {
   const annualSavedAmount = annualGoal
     ? annualGoal.monthlyAmounts.reduce((sum, amount) => sum + amount, 0)
     : 0;
+  const annualMonthsWithSavings = annualGoal
+    ? annualGoal.monthlyAmounts.filter((amount) => amount > 0).length
+    : 0;
   const badgeProgress = useMemo(
     () =>
       getBadgeProgress(
         annualGoal?.target ?? null,
         annualSavedAmount,
         completedDays.length,
+        annualMonthsWithSavings,
       ),
-    [annualGoal, annualSavedAmount, completedDays.length],
+    [
+      annualGoal,
+      annualMonthsWithSavings,
+      annualSavedAmount,
+      completedDays.length,
+    ],
   );
   const badgesReadyToClaim = badgeProgress.filter(
     ({ index, unlocked }) => unlocked && !claimedBadgeIds.includes(index),

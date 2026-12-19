@@ -699,6 +699,20 @@ button {
   background: linear-gradient(145deg, #fff, #fff3f7);
 }
 
+.annual-month-card-locked {
+  border-style: dashed;
+  border-color: #e8ccd7;
+  background: #fff8fa;
+}
+
+.annual-month-card:disabled,
+.annual-month-card:disabled:hover {
+  cursor: not-allowed;
+  opacity: 0.72;
+  transform: none;
+  box-shadow: none;
+}
+
 .annual-month-number {
   position: absolute;
   top: 0.7rem;

@@ -69,14 +69,18 @@ function BadgesPage({
         : 0,
     [goal],
   );
+  const monthsWithSavings = goal
+    ? goal.monthlyAmounts.filter((amount) => amount > 0).length
+    : 0;
   const badges = useMemo(
     () =>
       getBadgeProgress(
         goal?.target ?? null,
         annualSavedAmount,
         completedDayCount,
+        monthsWithSavings,
       ),
-    [annualSavedAmount, completedDayCount, goal],
+    [annualSavedAmount, completedDayCount, goal, monthsWithSavings],
   );
   const annualBadges = badges.filter(({ source }) => source === "annual");
   const challengeBadges = badges.filter(({ source }) => source === "challenge");
@@ -129,8 +133,9 @@ function BadgesPage({
       {[
         {
           title: "Monthly goal badges",
-          description:
-            "Unlock one badge at each 12.5% milestone of your yearly savings target.",
+          description: !goal || goal.target === null
+            ? "Without a goal price, unlock badges by recording savings as each calendar month opens."
+            : "Unlock one badge at each 12.5% milestone of your yearly savings target.",
           items: annualBadges,
           label: "Monthly goal badges",
         },
@@ -204,7 +209,9 @@ function BadgesPage({
                     </h2>
                     <p className="badge-card-milestone">
                       {badge.source === "annual"
-                        ? `${formatPercent(badge.thresholdPercent)} savings milestone`
+                        ? badge.annualThreshold === null
+                          ? `${badge.annualMonthThreshold} of 12 months with savings`
+                          : `${formatPercent(badge.thresholdPercent)} savings milestone`
                         : `${badge.challengeDayThreshold} of 30 days`}
                     </p>
                     <div className="badge-card-progress">
@@ -213,7 +220,7 @@ function BadgesPage({
                         <span>
                           {badge.source === "annual"
                             ? badge.annualThreshold === null
-                              ? "Set a goal to begin"
+                              ? `${badge.progressAmount} / ${badge.annualMonthThreshold} months`
                               : `${formatKs(badge.progressAmount)} / ${formatKs(badge.annualThreshold)} Ks`
                             : `${badge.progressAmount} / ${badge.challengeDayThreshold} days`}
                         </span>

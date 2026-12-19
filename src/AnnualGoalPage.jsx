@@ -17,11 +17,22 @@ function formatCompactKs(amount) {
   return `${formatKs(amount)} Ks`;
 }
 
+function formatMonthCountdown(milliseconds) {
+  const totalSeconds = Math.max(0, Math.ceil(milliseconds / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${days}d ${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0")}m ${String(seconds).padStart(2, "0")}s`;
+}
+
 function getMonths(startYear, startMonth) {
   return Array.from({ length: 12 }, (_, index) => {
     const date = new Date(startYear, startMonth + index, 1);
     return {
       label: date.toLocaleDateString("en-US", { month: "long" }),
+      monthIndex: date.getMonth(),
       year: date.getFullYear(),
     };
   });
@@ -56,6 +67,10 @@ function drawWrappedText(context, text, x, y, maxWidth, lineHeight) {
 
 function AnnualGoalPage({ onGoalChange }) {
   const [goal, setGoal] = useState(null);
+  const [currentMonthStart, setCurrentMonthStart] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [pageError, setPageError] = useState("");
@@ -77,6 +92,19 @@ function AnnualGoalPage({ onGoalChange }) {
   const [isSaving, setIsSaving] = useState(false);
   const imageInputRef = useRef(null);
   const [removeImage, setRemoveImage] = useState(false);
+
+  useEffect(() => {
+    const now = new Date();
+    const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const timeoutId = window.setTimeout(() => {
+      const current = new Date();
+      setCurrentMonthStart(
+        new Date(current.getFullYear(), current.getMonth(), 1),
+      );
+    }, nextMonthStart.getTime() - now.getTime() + 100);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [currentMonthStart]);
 
   useEffect(() => {
     let isCurrent = true;
@@ -130,21 +158,38 @@ function AnnualGoalPage({ onGoalChange }) {
     () => (goal ? getMonths(goal.startYear, goal.startMonth) : []),
     [goal?.startMonth, goal?.startYear],
   );
+  const hasLockedMonths = months.some(
+    (month) => new Date(month.year, month.monthIndex, 1) > currentMonthStart,
+  );
+  const [countdownNow, setCountdownNow] = useState(() => Date.now());
   const savedAmount = goal
     ? goal.monthlyAmounts.reduce((sum, amount) => sum + amount, 0)
     : 0;
-  const remainingAmount = goal
-    ? Math.max(0, goal.target - savedAmount)
+  const monthsWithSavings = goal
+    ? goal.monthlyAmounts.filter((amount) => amount > 0).length
     : 0;
-  const percentComplete = goal
+  const remainingAmount = goal?.target !== null && goal
+    ? Math.max(0, goal.target - savedAmount)
+    : null;
+  const percentComplete = goal?.target
     ? Math.min(100, Math.round((savedAmount / goal.target) * 100))
     : 0;
+
+  useEffect(() => {
+    if (!hasLockedMonths) return undefined;
+
+    const intervalId = window.setInterval(() => {
+      setCountdownNow(Date.now());
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [hasLockedMonths]);
 
   function openGoalForm(edit = false) {
     setIsEditingGoal(edit);
     setTitleInput(edit && goal ? goal.title : "");
     setDescriptionInput(edit && goal ? goal.description : "");
-    setTargetInput(edit && goal ? String(goal.target) : "");
+    setTargetInput(edit && goal?.target !== null && goal ? String(goal.target) : "");
     setImageFile(null);
     setImageError("");
     setFormError("");
@@ -175,18 +220,19 @@ function AnnualGoalPage({ onGoalChange }) {
     event.preventDefault();
     const title = titleInput.trim();
     const description = descriptionInput.trim();
-    const target = Number(targetInput);
+    const target = targetInput.trim() ? Number(targetInput) : null;
 
     if (!title) {
       setFormError("Enter a title for your goal.");
       return;
     }
     if (
-      !Number.isSafeInteger(target) ||
-      target < 1 ||
-      target > MAX_GOAL_AMOUNT
+      target !== null &&
+      (!Number.isSafeInteger(target) ||
+        target < 1 ||
+        target > MAX_GOAL_AMOUNT)
     ) {
-      setFormError("Enter a target from 1 to 1,000,000,000 Ks.");
+      setFormError("Enter a price from 1 to 1,000,000,000 Ks or leave it blank.");
       return;
     }
     if (description.length > 500) {
@@ -201,8 +247,8 @@ function AnnualGoalPage({ onGoalChange }) {
       target,
       startYear: isEditingGoal
         ? goal.startYear
-        : startDate.getFullYear() + (startDate.getMonth() === 0 ? 0 : 1),
-      startMonth: isEditingGoal ? goal.startMonth : 0,
+        : startDate.getFullYear(),
+      startMonth: isEditingGoal ? goal.startMonth : startDate.getMonth(),
       monthlyAmounts: isEditingGoal
         ? goal.monthlyAmounts
         : Array(12).fill(0),
@@ -230,6 +276,14 @@ function AnnualGoalPage({ onGoalChange }) {
   }
 
   function openMonthForm(index) {
+    const month = months[index];
+    if (
+      !month ||
+      new Date(month.year, month.monthIndex, 1) > currentMonthStart
+    ) {
+      return;
+    }
+
     setMonthToEdit(index);
     setMonthAmountInput(
       goal.monthlyAmounts[index] ? String(goal.monthlyAmounts[index]) : "",
@@ -239,6 +293,15 @@ function AnnualGoalPage({ onGoalChange }) {
 
   async function submitMonthAmount(event) {
     event.preventDefault();
+    const month = monthToEdit === null ? null : months[monthToEdit];
+    if (
+      !month ||
+      new Date(month.year, month.monthIndex, 1) > currentMonthStart
+    ) {
+      setMonthError("This month is locked until its calendar month begins.");
+      return;
+    }
+
     const amount = Number(monthAmountInput);
     if (
       !Number.isSafeInteger(amount) ||
@@ -358,26 +421,47 @@ function AnnualGoalPage({ onGoalChange }) {
       context.fillStyle = "#a4788a";
       context.font = '700 15px "DM Sans", sans-serif';
       context.fillText("SAVED", summaryX, 272);
-      context.fillText("TARGET", summaryX + 300, 272);
+      context.fillText(
+        goal.target === null ? "MONTHS WITH SAVINGS" : "TARGET",
+        summaryX + 300,
+        272,
+      );
       context.fillStyle = "#6d2948";
       context.font = '800 28px "Manrope", sans-serif';
       context.fillText(formatCompactKs(savedAmount), summaryX, 314);
-      context.fillText(formatCompactKs(goal.target), summaryX + 300, 314);
       context.fillStyle = "#a4788a";
       context.font = '700 15px "DM Sans", sans-serif';
-      context.fillText("REMAINING", summaryX, 365);
+      context.fillText(
+        goal.target === null ? "12-MONTH JOURNEY" : "REMAINING",
+        summaryX,
+        365,
+      );
       context.fillStyle = "#6d2948";
       context.font = '800 24px "Manrope", sans-serif';
-      context.fillText(formatCompactKs(remainingAmount), summaryX, 400);
+      if (goal.target === null) {
+        context.fillText(`${monthsWithSavings} / 12 months`, summaryX + 300, 314);
+        context.fillText(
+          `${monthsWithSavings} of 12 months`,
+          summaryX,
+          400,
+        );
+      } else {
+        context.fillText(formatCompactKs(goal.target), summaryX + 300, 314);
+        context.fillText(formatCompactKs(remainingAmount), summaryX, 400);
+      }
       drawRoundedRect(context, summaryX, 420, 540, 16, 8);
       context.fillStyle = "#f7dce6";
       context.fill();
-      if (percentComplete > 0) {
+      const progressWidth =
+        goal.target === null
+          ? (540 * monthsWithSavings) / 12
+          : (540 * percentComplete) / 100;
+      if (progressWidth > 0) {
         drawRoundedRect(
           context,
           summaryX,
           420,
-          (540 * percentComplete) / 100,
+          progressWidth,
           16,
           8,
         );
@@ -479,8 +563,8 @@ function AnnualGoalPage({ onGoalChange }) {
           </div>
           <h2>Start your monthly goal</h2>
           <p>
-            Add a title, target, and optional image. Your savings are stored
-            privately in this browser.
+            Add a title and optional price, then track savings across all 12
+            months. Your savings are stored privately in this browser.
           </p>
           <button
             className="annual-primary-button"
@@ -517,32 +601,50 @@ function AnnualGoalPage({ onGoalChange }) {
 
               <div className="annual-progress-section">
                 <div className="annual-progress-label">
-                  <strong>{percentComplete}% saved</strong>
+                  <strong>
+                    {goal.target === null
+                      ? `${monthsWithSavings} of 12 months saved`
+                      : `${percentComplete}% saved`}
+                  </strong>
                   <span>{formatCompactKs(savedAmount)}</span>
                 </div>
                 <div
-                  aria-label={`${percentComplete}% of goal saved`}
-                  aria-valuemax="100"
+                  aria-label={
+                    goal.target === null
+                      ? `${monthsWithSavings} of 12 months with savings`
+                      : `${percentComplete}% of goal saved`
+                  }
+                  aria-valuemax={goal.target === null ? 12 : 100}
                   aria-valuemin="0"
-                  aria-valuenow={percentComplete}
+                  aria-valuenow={
+                    goal.target === null ? monthsWithSavings : percentComplete
+                  }
                   className="progress-track"
                   role="progressbar"
                 >
                   <div
                     className="progress-fill"
-                    style={{ width: `${percentComplete}%` }}
+                    style={{
+                      width: `${
+                        goal.target === null
+                          ? (monthsWithSavings / 12) * 100
+                          : percentComplete
+                      }%`,
+                    }}
                   />
                 </div>
-                <div className="annual-goal-totals">
-                  <div>
-                    <span>Target</span>
-                    <strong>{formatCompactKs(goal.target)}</strong>
+                {goal.target !== null && (
+                  <div className="annual-goal-totals">
+                    <div>
+                      <span>Target</span>
+                      <strong>{formatCompactKs(goal.target)}</strong>
+                    </div>
+                    <div>
+                      <span>Still to save</span>
+                      <strong>{formatCompactKs(remainingAmount)}</strong>
+                    </div>
                   </div>
-                  <div>
-                    <span>Still to save</span>
-                    <strong>{formatCompactKs(remainingAmount)}</strong>
-                  </div>
-                </div>
+                )}
               </div>
 
               <div className="annual-goal-actions">
@@ -588,15 +690,32 @@ function AnnualGoalPage({ onGoalChange }) {
                   <p className="annual-goal-eyebrow">YOUR SAVINGS JOURNEY</p>
                   <h2>12 months</h2>
                 </div>
-                <p>Tap a month to add or update its total.</p>
+                <p>
+                  Months unlock on their calendar start date; past months stay
+                  editable.
+                </p>
               </div>
               <div className="annual-month-grid">
                 {months.map((month, index) => {
                   const amount = goal.monthlyAmounts[index];
+                  const unlockDate = new Date(
+                    month.year,
+                    month.monthIndex,
+                    1,
+                  );
+                  const isLocked = unlockDate > currentMonthStart;
+                  const countdown = formatMonthCountdown(
+                    unlockDate.getTime() - countdownNow,
+                  );
                   return (
                     <button
-                      aria-label={`${month.label} ${month.year}: ${formatCompactKs(amount)} saved. Edit amount.`}
-                      className={`annual-month-card ${amount > 0 ? "annual-month-card-saved" : ""}`}
+                      aria-label={
+                        isLocked
+                          ? `${month.label} ${month.year}: locked until ${month.label} 1, ${month.year}. Opens in ${countdown}.`
+                          : `${month.label} ${month.year}: ${formatCompactKs(amount)} saved. Edit amount.`
+                      }
+                      className={`annual-month-card ${amount > 0 ? "annual-month-card-saved" : ""} ${isLocked ? "annual-month-card-locked" : ""}`}
+                      disabled={isLocked}
                       key={`${month.year}-${month.label}`}
                       onClick={() => openMonthForm(index)}
                       type="button"
@@ -607,10 +726,18 @@ function AnnualGoalPage({ onGoalChange }) {
                       <span className="annual-month-name">{month.label}</span>
                       <span className="annual-month-year">{month.year}</span>
                       <strong>
-                        {amount > 0 ? formatCompactKs(amount) : "Add savings"}
+                        {isLocked
+                          ? countdown
+                          : amount > 0
+                            ? formatCompactKs(amount)
+                            : "Add savings"}
                       </strong>
                       <span className="annual-month-status">
-                        {amount > 0 ? "Recorded · Tap to edit" : "Tap to add"}
+                        {isLocked
+                          ? `Unlocks ${month.label} 1`
+                          : amount > 0
+                            ? "Recorded · Tap to edit"
+                            : "Tap to add"}
                       </span>
                     </button>
                   );
@@ -652,8 +779,9 @@ function AnnualGoalPage({ onGoalChange }) {
               {isEditingGoal ? "Edit your goal" : "Create a savings goal"}
             </h2>
             <p className="annual-modal-description">
-              Add your goal details. Monthly cards follow January through
-              December; plans created after January begin the next January.
+              Add a title and optional price. Without a price, progress follows
+              the calendar months where you save. Your 12-month plan starts
+              this month and includes the next 11 calendar months.
             </p>
             <form className="annual-goal-form" onSubmit={submitGoal}>
               <label htmlFor="annual-goal-title">Goal title</label>
@@ -675,7 +803,7 @@ function AnnualGoalPage({ onGoalChange }) {
                 rows={3}
                 value={descriptionInput}
               />
-              <label htmlFor="annual-goal-target">Total savings target</label>
+              <label htmlFor="annual-goal-target">Goal price (optional)</label>
               <div className="annual-target-input">
                 <input
                   id="annual-goal-target"
@@ -683,8 +811,7 @@ function AnnualGoalPage({ onGoalChange }) {
                   max={MAX_GOAL_AMOUNT}
                   min="1"
                   onChange={(event) => setTargetInput(event.target.value)}
-                  placeholder="e.g. 1200000"
-                  required
+                  placeholder="Leave blank to track 12 months"
                   step="1"
                   type="number"
                   value={targetInput}

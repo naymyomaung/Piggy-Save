@@ -98,9 +98,10 @@ export function isAnnualGoalRecord(record) {
     record.title.length <= 60 &&
     typeof record.description === "string" &&
     record.description.length <= 500 &&
-    Number.isSafeInteger(record.target) &&
-    record.target > 0 &&
-    record.target <= MAX_GOAL_AMOUNT &&
+    (record.target === null ||
+      (Number.isSafeInteger(record.target) &&
+        record.target > 0 &&
+        record.target <= MAX_GOAL_AMOUNT)) &&
     Number.isInteger(record.startYear) &&
     Number.isInteger(record.startMonth) &&
     record.startMonth >= 0 &&

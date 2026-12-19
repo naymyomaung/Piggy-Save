@@ -55,7 +55,10 @@ function HomeDashboard({
         : 0,
     [goal],
   );
-  const annualProgressPercent = goal
+  const annualMonthsWithSavings = goal
+    ? goal.monthlyAmounts.filter((amount) => amount > 0).length
+    : 0;
+  const annualProgressPercent = goal?.target
     ? Math.min(100, Math.round((annualSavedAmount / goal.target) * 100))
     : 0;
   const dayProgressPercent = Math.min(
@@ -68,8 +71,9 @@ function HomeDashboard({
         goal?.target ?? null,
         annualSavedAmount,
         completedDayCount,
+        annualMonthsWithSavings,
       ),
-    [annualSavedAmount, completedDayCount, goal],
+    [annualMonthsWithSavings, annualSavedAmount, completedDayCount, goal],
   );
   const claimedBadges = badges.filter(({ index }) =>
     claimedBadgeIds.includes(index),
@@ -150,23 +154,44 @@ function HomeDashboard({
           ) : goal ? (
             <>
               <p className="home-summary-primary">
-                {annualProgressPercent}% <span>saved</span>
+                {goal.target === null
+                  ? `${annualMonthsWithSavings} / 12`
+                  : `${annualProgressPercent}%`}{" "}
+                <span>
+                  {goal.target === null ? "months with savings" : "saved"}
+                </span>
               </p>
               <div
-                aria-label={`${annualProgressPercent}% of monthly goal saved`}
-                aria-valuemax="100"
+                aria-label={
+                  goal.target === null
+                    ? `${annualMonthsWithSavings} of 12 months with savings`
+                    : `${annualProgressPercent}% of monthly goal saved`
+                }
+                aria-valuemax={goal.target === null ? 12 : 100}
                 aria-valuemin="0"
-                aria-valuenow={annualProgressPercent}
+                aria-valuenow={
+                  goal.target === null
+                    ? annualMonthsWithSavings
+                    : annualProgressPercent
+                }
                 className="home-summary-progress-track"
                 role="progressbar"
               >
                 <div
                   className="home-summary-progress-fill"
-                  style={{ width: `${annualProgressPercent}%` }}
+                  style={{
+                    width: `${
+                      goal.target === null
+                        ? (annualMonthsWithSavings / 12) * 100
+                        : annualProgressPercent
+                    }%`,
+                  }}
                 />
               </div>
               <p className="home-summary-detail">
-                {formatKs(annualSavedAmount)} of {formatKs(goal.target)} Ks saved
+                {goal.target === null
+                  ? `${formatKs(annualSavedAmount)} Ks saved so far`
+                  : `${formatKs(annualSavedAmount)} of ${formatKs(goal.target)} Ks saved`}
               </p>
             </>
           ) : (

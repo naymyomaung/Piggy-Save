@@ -20,22 +20,31 @@ export const BADGES = [
 export const BADGE_COUNT = BADGES.length;
 export const BADGES_PER_SOURCE = BADGE_COUNT / 2;
 
-export function getBadgeProgress(target, savedAmount, completedDayCount = 0) {
+export function getBadgeProgress(
+  target,
+  savedAmount,
+  completedDayCount = 0,
+  monthsWithSavings = 0,
+) {
   return BADGES.map((badge, index) => {
     const sourceIndex =
       index < BADGES_PER_SOURCE ? index : index - BADGES_PER_SOURCE;
     const milestone = sourceIndex + 1;
     const isAnnualBadge = index < BADGES_PER_SOURCE;
+    const hasAnnualTarget = Number.isSafeInteger(target) && target > 0;
     const annualThreshold =
-      isAnnualBadge && Number.isSafeInteger(target) && target > 0
+      isAnnualBadge && hasAnnualTarget
         ? Math.ceil((target * milestone) / BADGES_PER_SOURCE)
         : null;
+    const annualMonthThreshold = isAnnualBadge
+      ? Math.ceil((12 * milestone) / BADGES_PER_SOURCE)
+      : null;
     const challengeDayThreshold = isAnnualBadge
       ? null
       : Math.ceil((30 * milestone) / BADGES_PER_SOURCE);
     const progressPercent = isAnnualBadge
       ? annualThreshold === null
-        ? 0
+        ? Math.min(100, (monthsWithSavings / annualMonthThreshold) * 100)
         : Math.min(100, (savedAmount / annualThreshold) * 100)
       : Math.min(100, (completedDayCount / challengeDayThreshold) * 100);
 
@@ -47,15 +56,18 @@ export function getBadgeProgress(target, savedAmount, completedDayCount = 0) {
       sourceIndex,
       thresholdPercent: (milestone * 100) / BADGES_PER_SOURCE,
       annualThreshold,
+      annualMonthThreshold,
       challengeDayThreshold,
       progressAmount: isAnnualBadge
         ? annualThreshold === null
-          ? 0
+          ? Math.min(monthsWithSavings, annualMonthThreshold)
           : Math.min(savedAmount, annualThreshold)
         : Math.min(completedDayCount, challengeDayThreshold),
       progressPercent,
       unlocked: isAnnualBadge
-        ? annualThreshold !== null && savedAmount >= annualThreshold
+        ? annualThreshold === null
+          ? monthsWithSavings >= annualMonthThreshold
+          : savedAmount >= annualThreshold
         : completedDayCount >= challengeDayThreshold,
     };
   });
