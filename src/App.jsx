@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import AnnualGoalPage from "./AnnualGoalPage.jsx";
+import BadgesPage from "./BadgesPage.jsx";
 
 const STORAGE_KEY = "little-by-little-savings-v1";
 const DAY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -270,6 +272,8 @@ function App() {
   const [downloadError, setDownloadError] = useState("");
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isAboutPage, setIsAboutPage] = useState(false);
+  const [isAnnualGoalPage, setIsAnnualGoalPage] = useState(false);
+  const [isBadgesPage, setIsBadgesPage] = useState(false);
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
   const [isChallengeMenuOpen, setIsChallengeMenuOpen] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
@@ -368,10 +372,21 @@ function App() {
   useEffect(() => {
     document.title = isAboutPage
       ? "About | Piggy Save"
-      : isCustomChallenge
-        ? `${challenge.title} · ${formatCompactKs(challenge.goal)} | Piggy Save`
-        : `${formatCompactKs(challenge.goal)} Savings Challenge | Piggy Save`;
-  }, [challenge.goal, challenge.title, isAboutPage, isCustomChallenge]);
+      : isBadgesPage
+        ? "Savings Badges | Piggy Save"
+        : isAnnualGoalPage
+          ? "12-Month Savings Goal | Piggy Save"
+          : isCustomChallenge
+            ? `${challenge.title} · ${formatCompactKs(challenge.goal)} | Piggy Save`
+            : `${formatCompactKs(challenge.goal)} Savings Challenge | Piggy Save`;
+  }, [
+    challenge.goal,
+    challenge.title,
+    isAboutPage,
+    isAnnualGoalPage,
+    isBadgesPage,
+    isCustomChallenge,
+  ]);
 
   useEffect(() => {
     if (!nextDay || !nextUnlockAt || nextUnlockAt <= Date.now()) return;
@@ -402,6 +417,8 @@ function App() {
   function chooseChallenge(id) {
     setProgress((current) => ({ ...current, selectedChallenge: id }));
     setIsAboutPage(false);
+    setIsAnnualGoalPage(false);
+    setIsBadgesPage(false);
     setIsChallengeMenuOpen(false);
     setIsMobileNavOpen(false);
     window.scrollTo(0, 0);
@@ -783,7 +800,7 @@ function App() {
                 <button
                   aria-controls="challenge-picker-options"
                   aria-expanded={isChallengeMenuOpen}
-                  className={`challenge-nav-link challenge-picker-trigger ${!isAboutPage ? "challenge-nav-link-active" : ""}`}
+                  className={`challenge-nav-link challenge-picker-trigger ${!isAboutPage && !isAnnualGoalPage && !isBadgesPage ? "challenge-nav-link-active" : ""}`}
                   onClick={() =>
                     setIsChallengeMenuOpen((isOpen) => !isOpen)
                   }
@@ -807,7 +824,10 @@ function App() {
                     </span>
                     {challenges.map((option) => {
                       const isSelected =
-                        !isAboutPage && option.id === challenge.id;
+                        !isAboutPage &&
+                        !isAnnualGoalPage &&
+                        !isBadgesPage &&
+                        option.id === challenge.id;
                       return (
                         <button
                           aria-pressed={isSelected}
@@ -828,7 +848,10 @@ function App() {
                         </span>
                         {progress.customChallenges.map((option) => {
                           const isSelected =
-                            !isAboutPage && option.id === challenge.id;
+                            !isAboutPage &&
+                            !isAnnualGoalPage &&
+                            !isBadgesPage &&
+                            option.id === challenge.id;
                           return (
                             <div
                               className="challenge-picker-custom"
@@ -875,6 +898,8 @@ function App() {
                 className={`challenge-nav-link ${isAboutPage ? "challenge-nav-link-active" : ""}`}
                 onClick={() => {
                   setIsAboutPage(true);
+                  setIsAnnualGoalPage(false);
+                  setIsBadgesPage(false);
                   setIsChallengeMenuOpen(false);
                   setIsMobileNavOpen(false);
                   window.scrollTo(0, 0);
@@ -882,6 +907,36 @@ function App() {
                 type="button"
               >
                 About
+              </button>
+              <button
+                aria-current={isAnnualGoalPage ? "page" : undefined}
+                className={`challenge-nav-link ${isAnnualGoalPage ? "challenge-nav-link-active" : ""}`}
+                onClick={() => {
+                  setIsAboutPage(false);
+                  setIsAnnualGoalPage(true);
+                  setIsBadgesPage(false);
+                  setIsChallengeMenuOpen(false);
+                  setIsMobileNavOpen(false);
+                  window.scrollTo(0, 0);
+                }}
+                type="button"
+              >
+                12-month goal
+              </button>
+              <button
+                aria-current={isBadgesPage ? "page" : undefined}
+                className={`challenge-nav-link ${isBadgesPage ? "challenge-nav-link-active" : ""}`}
+                onClick={() => {
+                  setIsAboutPage(false);
+                  setIsAnnualGoalPage(false);
+                  setIsBadgesPage(true);
+                  setIsChallengeMenuOpen(false);
+                  setIsMobileNavOpen(false);
+                  window.scrollTo(0, 0);
+                }}
+                type="button"
+              >
+                Badges
               </button>
             </div>
           </nav>
@@ -936,6 +991,17 @@ function App() {
               </p>
             </div>
           </section>
+        ) : isAnnualGoalPage ? (
+          <AnnualGoalPage />
+        ) : isBadgesPage ? (
+          <BadgesPage
+            onCreateGoal={() => {
+              setIsAboutPage(false);
+              setIsAnnualGoalPage(true);
+              setIsBadgesPage(false);
+              window.scrollTo(0, 0);
+            }}
+          />
         ) : (
           <>
         <header className="animate-fade-up mt-8 text-center">
