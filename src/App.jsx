@@ -1,9 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const STORAGE_KEY = "little-by-little-savings-v1";
 const DAY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 const challenges = [
+  {
+    id: "50k",
+    goal: 50_000,
+    sourceAmounts: [
+      1000, 1000, 2000, 2000, 2000, 2000, 3000, 3000, 3000, 1000,
+      2000, 2000, 3000, 2000, 3000, 1000, 2000, 3000, 2000, 3000,
+      2000, 2000, 3000, 1000, 2000, 3000, 2000, 3000, 2000, 2000,
+    ],
+  },
   {
     id: "100k",
     goal: 100_000,
@@ -34,7 +43,7 @@ const challenges = [
 ];
 
 const initialProgress = {
-  selectedChallenge: "100k",
+  selectedChallenge: "50k",
   completedDays: {},
   completedAt: {},
   customChallenges: [],
@@ -262,9 +271,13 @@ function App() {
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isAboutPage, setIsAboutPage] = useState(false);
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
+  const [isChallengeMenuOpen, setIsChallengeMenuOpen] = useState(false);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
   const [isNewlyCreated, setIsNewlyCreated] = useState(false);
   const [challengeToDelete, setChallengeToDelete] = useState(null);
+  const challengeMenuRef = useRef(null);
+  const mobileNavToggleRef = useRef(null);
   const [customTitleInput, setCustomTitleInput] = useState("");
   const [customTitleError, setCustomTitleError] = useState("");
   const [customGoalInput, setCustomGoalInput] = useState("");
@@ -314,6 +327,45 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!isChallengeMenuOpen && !isMobileNavOpen) return;
+
+    function closeOnOutsideClick(event) {
+      if (
+        isChallengeMenuOpen &&
+        !challengeMenuRef.current?.contains(event.target)
+      ) {
+        setIsChallengeMenuOpen(false);
+      }
+    }
+
+    function closeOnEscape(event) {
+      if (event.key === "Escape") {
+        if (isChallengeMenuOpen) {
+          setIsChallengeMenuOpen(false);
+          challengeMenuRef.current?.querySelector("button")?.focus();
+        }
+        if (isMobileNavOpen) {
+          setIsMobileNavOpen(false);
+          mobileNavToggleRef.current?.focus();
+        }
+      }
+    }
+
+    function closeOnScroll() {
+      if (isChallengeMenuOpen) setIsChallengeMenuOpen(false);
+    }
+
+    document.addEventListener("click", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("scroll", closeOnScroll, { passive: true });
+    return () => {
+      document.removeEventListener("click", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("scroll", closeOnScroll);
+    };
+  }, [isChallengeMenuOpen, isMobileNavOpen]);
+
+  useEffect(() => {
     document.title = isAboutPage
       ? "About | Piggy Save"
       : isCustomChallenge
@@ -350,6 +402,8 @@ function App() {
   function chooseChallenge(id) {
     setProgress((current) => ({ ...current, selectedChallenge: id }));
     setIsAboutPage(false);
+    setIsChallengeMenuOpen(false);
+    setIsMobileNavOpen(false);
     window.scrollTo(0, 0);
   }
 
@@ -409,6 +463,8 @@ function App() {
     setCustomTitleError("");
     setCustomGoalInput("");
     setCustomGoalError("");
+    setIsChallengeMenuOpen(false);
+    setIsMobileNavOpen(false);
     setIsCustomModalOpen(true);
   }
 
@@ -685,6 +741,7 @@ function App() {
           <nav
             aria-label="Main navigation"
             className="challenge-navbar"
+            data-mobile-open={isMobileNavOpen}
           >
             <a aria-label="Piggy Save home" className="brand-lockup" href="/">
               <span className="brand-icon">
@@ -695,28 +752,131 @@ function App() {
                 <small>little by little</small>
               </span>
             </a>
-            <div className="challenge-nav-links">
-              {challenges.map((option) => {
-                const isSelected =
-                  !isAboutPage && option.id === challenge.id;
-                return (
-                  <div className="challenge-nav-item" key={option.id}>
+            <button
+              aria-controls="main-navigation-links"
+              aria-expanded={isMobileNavOpen}
+              aria-label={isMobileNavOpen ? "Close navigation" : "Open navigation"}
+              className="mobile-nav-toggle"
+              onClick={() => {
+                setIsMobileNavOpen((isOpen) => !isOpen);
+                setIsChallengeMenuOpen(false);
+              }}
+              ref={mobileNavToggleRef}
+              type="button"
+            >
+              <span aria-hidden="true" className="mobile-nav-icon">
+                <span />
+                <span />
+                <span />
+              </span>
+            </button>
+            <div className="challenge-nav-links" id="main-navigation-links">
+              <div
+                className={`challenge-picker ${isChallengeMenuOpen ? "challenge-picker-open" : ""}`}
+                onPointerLeave={(event) => {
+                  if (event.pointerType === "mouse") {
+                    setIsChallengeMenuOpen(false);
+                  }
+                }}
+                ref={challengeMenuRef}
+              >
+                <button
+                  aria-controls="challenge-picker-options"
+                  aria-expanded={isChallengeMenuOpen}
+                  className={`challenge-nav-link challenge-picker-trigger ${!isAboutPage ? "challenge-nav-link-active" : ""}`}
+                  onClick={() =>
+                    setIsChallengeMenuOpen((isOpen) => !isOpen)
+                  }
+                  type="button"
+                >
+                  30-day challenges
+                  <span
+                    aria-hidden="true"
+                    className="challenge-picker-chevron"
+                  />
+                </button>
+                {isChallengeMenuOpen && (
+                  <div
+                    aria-label="Choose a savings challenge"
+                    className="challenge-picker-menu"
+                    id="challenge-picker-options"
+                    role="group"
+                  >
+                    <span className="challenge-picker-heading">
+                      Preset challenges
+                    </span>
+                    {challenges.map((option) => {
+                      const isSelected =
+                        !isAboutPage && option.id === challenge.id;
+                      return (
+                        <button
+                          aria-pressed={isSelected}
+                          className={`challenge-picker-option ${isSelected ? "challenge-picker-option-active" : ""}`}
+                          key={option.id}
+                          onClick={() => chooseChallenge(option.id)}
+                          type="button"
+                        >
+                          <span>{formatKs(option.goal / 1000)}k</span>
+                          <span>{formatCompactKs(option.goal)}</span>
+                        </button>
+                      );
+                    })}
+                    {progress.customChallenges.length > 0 && (
+                      <>
+                        <span className="challenge-picker-heading">
+                          Custom challenges
+                        </span>
+                        {progress.customChallenges.map((option) => {
+                          const isSelected =
+                            !isAboutPage && option.id === challenge.id;
+                          return (
+                            <div
+                              className="challenge-picker-custom"
+                              key={option.id}
+                            >
+                              <button
+                                aria-pressed={isSelected}
+                                className={`challenge-picker-option ${isSelected ? "challenge-picker-option-active" : ""}`}
+                                onClick={() => chooseChallenge(option.id)}
+                                type="button"
+                              >
+                                <span>{option.title}</span>
+                                <span>{formatCompactKs(option.goal)}</span>
+                              </button>
+                              <button
+                                aria-label={`Delete ${option.title} challenge, ${formatCompactKs(option.goal)}`}
+                                className="challenge-delete-button"
+                                onClick={() => {
+                                  setChallengeToDelete(option);
+                                  setIsChallengeMenuOpen(false);
+                                }}
+                                title="Delete custom challenge"
+                                type="button"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </>
+                    )}
                     <button
-                      aria-pressed={isSelected}
-                      className={`challenge-nav-link ${isSelected ? "challenge-nav-link-active" : ""}`}
-                      onClick={() => chooseChallenge(option.id)}
+                      className="challenge-picker-create"
+                      onClick={openCustomModal}
                       type="button"
                     >
-                      {formatKs(option.goal / 1000)}k
+                      <span aria-hidden="true">+</span> New custom
                     </button>
                   </div>
-                );
-              })}
+                )}
+              </div>
               <button
                 aria-current={isAboutPage ? "page" : undefined}
                 className={`challenge-nav-link ${isAboutPage ? "challenge-nav-link-active" : ""}`}
                 onClick={() => {
                   setIsAboutPage(true);
+                  setIsChallengeMenuOpen(false);
+                  setIsMobileNavOpen(false);
                   window.scrollTo(0, 0);
                 }}
                 type="button"
@@ -724,54 +884,7 @@ function App() {
                 About
               </button>
             </div>
-            <button
-              className="challenge-create-button"
-              onClick={openCustomModal}
-              type="button"
-            >
-              <span aria-hidden="true">+</span> New custom
-            </button>
           </nav>
-
-          {progress.customChallenges.length > 0 && (
-            <div className="challenge-subbar">
-              <nav
-                aria-label="Custom challenge links"
-                className="custom-subnav"
-              >
-                <span className="subbar-label">
-                  <span className="subbar-dot" />
-                  <span>Custom challenges</span>
-                </span>
-                <div className="custom-subnav-links">
-                  {progress.customChallenges.map((option) => {
-                    const isSelected = option.id === challenge.id;
-                    return (
-                      <span className="custom-subnav-item" key={option.id}>
-                        <button
-                          aria-pressed={isSelected}
-                          className={`custom-subnav-link ${isSelected ? "custom-subnav-link-active" : ""}`}
-                          onClick={() => chooseChallenge(option.id)}
-                          type="button"
-                        >
-                          <span>{option.title}</span>
-                        </button>
-                        <button
-                          aria-label={`Delete ${option.title} challenge, ${formatCompactKs(option.goal)}`}
-                          className="challenge-delete-button"
-                          onClick={() => setChallengeToDelete(option)}
-                          title="Delete custom challenge"
-                          type="button"
-                        >
-                          ×
-                        </button>
-                      </span>
-                    );
-                  })}
-                </div>
-              </nav>
-            </div>
-          )}
         </div>
 
         {isAboutPage ? (
