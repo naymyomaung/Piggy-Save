@@ -15,9 +15,6 @@ const BADGE_CLAIMS_STORAGE_KEY = "piggy-save-claimed-badges-v1";
 const BACKUP_FORMAT = "piggy-save-backup";
 const BACKUP_VERSION = 1;
 const MAX_BACKUP_FILE_SIZE = 10 * 1024 * 1024;
-const DAY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-const TEMP_TEST_MODE_KEY = "piggy-save-temporary-test-mode";
-const TEMP_MONTH_OFFSET_KEY = "piggy-save-temporary-month-offset";
 
 function readClaimedBadgeIds() {
   try {
@@ -200,7 +197,7 @@ function normalizeBackupProgress(snapshot) {
               timestamp > 0 &&
               timestamp <= now
                 ? timestamp
-                : now - DAY_COOLDOWN_MS,
+                : now,
             ];
           }),
         ),
@@ -387,7 +384,7 @@ function readProgress() {
                 timestamp > 0 &&
                 timestamp <= now
                   ? timestamp
-                  : now - DAY_COOLDOWN_MS,
+                  : now,
               ];
             }),
           ),
@@ -418,17 +415,6 @@ function formatKs(amount) {
 
 function formatCompactKs(amount) {
   return `${new Intl.NumberFormat("en-US").format(amount)} Ks`;
-}
-
-function formatCountdown(milliseconds) {
-  const totalSeconds = Math.ceil(milliseconds / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  return [hours, minutes, seconds]
-    .map((value) => String(value).padStart(2, "0"))
-    .join(":");
 }
 
 function makeDailyAmounts(sourceAmounts, goal) {
@@ -520,7 +506,6 @@ function App() {
     badgeClaimSnapshot.error,
   );
   const [annualGoal, setAnnualGoal] = useState(null);
-  const [now, setNow] = useState(() => Date.now());
   const [storageError, setStorageError] = useState(storedSnapshot.error);
   const [downloadError, setDownloadError] = useState("");
   const [hasHydrated, setHasHydrated] = useState(false);
@@ -548,17 +533,6 @@ function App() {
   const [pendingBackup, setPendingBackup] = useState(null);
   const backupFileInputRef = useRef(null);
   const annualGoalLoadTokenRef = useRef(0);
-  const [isTemporaryTestMode, setIsTemporaryTestMode] = useState(
-    () => window.sessionStorage.getItem(TEMP_TEST_MODE_KEY) === "true",
-  );
-  const [temporaryMonthOffset, setTemporaryMonthOffset] = useState(() => {
-    const savedOffset = Number(
-      window.sessionStorage.getItem(TEMP_MONTH_OFFSET_KEY) ?? "0",
-    );
-    return Number.isInteger(savedOffset) && savedOffset >= 0 && savedOffset <= 11
-      ? savedOffset
-      : 0;
-  });
 
   const allChallenges = [...challenges, ...progress.customChallenges];
   const challenge =
@@ -604,25 +578,6 @@ function App() {
     Math.round((savedAmount / challenge.goal) * 100),
   );
   const isCustomChallenge = challenge.id.startsWith("custom-");
-  const nextDay =
-    Array.from({ length: 30 }, (_, index) => index + 1).find(
-      (day) => !completedDays.includes(day),
-    ) ?? null;
-  const completionTimes = progress.completedAt[challenge.id] ?? {};
-  const latestCompletionTime = Math.max(
-    0,
-    ...Object.values(completionTimes).filter(Number.isFinite),
-  );
-  const nextUnlockAt =
-    nextDay !== null && completedDays.length > 0
-      ? latestCompletionTime + DAY_COOLDOWN_MS
-      : 0;
-  const isNextDayUnlocked =
-    nextDay !== null &&
-    (isTemporaryTestMode || !nextUnlockAt || now >= nextUnlockAt);
-  const timeUntilUnlock = nextUnlockAt
-    ? Math.max(0, nextUnlockAt - now)
-    : 0;
 
   useEffect(() => {
     setHasHydrated(true);
@@ -687,25 +642,6 @@ function App() {
   }, [isChallengeMenuOpen, isMobileNavOpen]);
 
   useEffect(() => {
-    if (
-      isTemporaryTestMode ||
-      !nextDay ||
-      !nextUnlockAt ||
-      nextUnlockAt <= Date.now()
-    ) return;
-
-    const intervalId = window.setInterval(() => {
-      const currentTime = Date.now();
-      setNow(currentTime);
-      if (currentTime >= nextUnlockAt) {
-        window.clearInterval(intervalId);
-      }
-    }, 1000);
-
-    return () => window.clearInterval(intervalId);
-  }, [isTemporaryTestMode, nextDay, nextUnlockAt]);
-
-  useEffect(() => {
     if (!hasHydrated) return;
 
     try {
@@ -749,39 +685,6 @@ function App() {
 
   function handleAnnualGoalChange(nextGoal) {
     setAnnualGoal(nextGoal);
-  }
-
-  function toggleTemporaryTestMode() {
-    setIsTemporaryTestMode((current) => {
-      const next = !current;
-      if (next) {
-        window.sessionStorage.setItem(TEMP_TEST_MODE_KEY, "true");
-      } else {
-        window.sessionStorage.removeItem(TEMP_TEST_MODE_KEY);
-      }
-      setNow(Date.now());
-      return next;
-    });
-  }
-
-  function advanceTemporaryMonth() {
-    setTemporaryMonthOffset((current) => {
-      const next = Math.min(11, current + 1);
-      window.sessionStorage.setItem(TEMP_MONTH_OFFSET_KEY, String(next));
-      return next;
-    });
-  }
-
-  function resetTemporaryMonth() {
-    setTemporaryMonthOffset(0);
-    window.sessionStorage.removeItem(TEMP_MONTH_OFFSET_KEY);
-  }
-
-  function removeTemporaryTestMode() {
-    setIsTemporaryTestMode(false);
-    setTemporaryMonthOffset(0);
-    window.sessionStorage.removeItem(TEMP_TEST_MODE_KEY);
-    window.sessionStorage.removeItem(TEMP_MONTH_OFFSET_KEY);
   }
 
   async function exportAllData() {
@@ -1082,8 +985,6 @@ function App() {
   }
 
   function completeDay(day) {
-    if (!isNextDayUnlocked || day !== nextDay) return;
-
     setProgress((current) => {
       const currentDays = current.completedDays[challenge.id] ?? [];
       if (currentDays.includes(day)) return current;
@@ -1227,7 +1128,7 @@ function App() {
       context.fillText("FEED YOUR PIGGY EVERY DAY!", 72, 445);
       context.fillStyle = "#806d76";
       context.font = '500 15px "DM Sans", sans-serif';
-      context.fillText("One unlocked day at a time · next day opens after 24 hours", 72, 474);
+      context.fillText("All 30 days are open · save in any order", 72, 474);
 
       const gridTop = 500;
       const cardWidth = 198;
@@ -1242,15 +1143,8 @@ function App() {
         const x = 72 + column * (cardWidth + gapX);
         const y = gridTop + row * (cardHeight + gapY);
         const isComplete = completedDays.includes(day);
-        const isAvailable = day === nextDay && isNextDayUnlocked;
-        const isWaiting = day === nextDay && !isNextDayUnlocked;
-        const statusText = isComplete
-          ? "Saved"
-          : isAvailable
-            ? "Ready to save"
-            : isWaiting
-              ? `Unlocks in ${formatCountdown(timeUntilUnlock)}`
-              : "Locked";
+        const isAvailable = !isComplete;
+        const statusText = isComplete ? "Saved" : "Ready to save";
 
         drawRoundedRect(x, y, cardWidth, cardHeight, 20);
         context.fillStyle = isComplete
@@ -1277,11 +1171,7 @@ function App() {
         context.fillText("Ks", x + cardWidth / 2, y + 95);
         context.fillStyle = isComplete
           ? "#a44d6e"
-          : isAvailable
-            ? "#9b4767"
-            : isWaiting
-              ? "#a8783e"
-              : "#a0979b";
+          : "#9b4767";
         context.font = '600 12px "DM Sans", sans-serif';
         context.fillText(statusText, x + cardWidth / 2, y + 122, cardWidth - 14);
       });
@@ -1792,76 +1682,9 @@ function App() {
                 </p>
               )}
             </section>
-            <section
-              aria-labelledby="temporary-test-title"
-              className="about-card temporary-test-card"
-            >
-              <header className="about-backup-heading">
-                <span className="about-kicker">TEMPORARY TEST</span>
-                <h2 id="temporary-test-title">Unlock flow controls</h2>
-                <p>
-                  Test the 30-day and monthly unlock flows without changing
-                  saved amounts or real calendar data.
-                </p>
-              </header>
-              <div className="temporary-test-status" role="status">
-                <span>
-                  30-day cooldown:{" "}
-                  <strong>
-                    {isTemporaryTestMode ? "Instant unlock" : "24 hours"}
-                  </strong>
-                </span>
-                <span>
-                  Monthly test offset:{" "}
-                  <strong>{temporaryMonthOffset} month(s)</strong>
-                </span>
-              </div>
-              <div className="about-backup-actions">
-                <button
-                  className={
-                    isTemporaryTestMode
-                      ? "annual-danger-button"
-                      : "annual-primary-button"
-                  }
-                  onClick={toggleTemporaryTestMode}
-                  type="button"
-                >
-                  {isTemporaryTestMode
-                    ? "Disable instant 30-day unlock"
-                    : "Enable instant 30-day unlock"}
-                </button>
-                <button
-                  className="annual-secondary-button"
-                  disabled={temporaryMonthOffset >= 11}
-                  onClick={advanceTemporaryMonth}
-                  type="button"
-                >
-                  Advance 1 test month
-                </button>
-                <button
-                  className="annual-secondary-button"
-                  disabled={temporaryMonthOffset === 0}
-                  onClick={resetTemporaryMonth}
-                  type="button"
-                >
-                  Reset test month
-                </button>
-                <button
-                  className="annual-danger-button"
-                  onClick={removeTemporaryTestMode}
-                  type="button"
-                >
-                  Remove temporary test
-                </button>
-              </div>
-            </section>
           </section>
         ) : isAnnualGoalPage ? (
-          <AnnualGoalPage
-            onGoalChange={handleAnnualGoalChange}
-            temporaryMonthOffset={temporaryMonthOffset}
-            temporaryTestMode={isTemporaryTestMode}
-          />
+          <AnnualGoalPage onGoalChange={handleAnnualGoalChange} />
         ) : isBadgesPage ? (
           <BadgesPage
             claimError={badgeClaimError}
@@ -1958,9 +1781,7 @@ function App() {
                 Feed your piggy every day!
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {isTemporaryTestMode
-                  ? "Temporary test mode: every next day unlocks instantly."
-                  : "Save the unlocked day; the next day opens 24 hours later."}
+                All 30 days are open; save in any order.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1">
@@ -2003,20 +1824,13 @@ function App() {
             {dailyAmounts.map((amount, index) => {
               const day = index + 1;
               const isComplete = completedDays.includes(day);
-              const isAvailable = day === nextDay && isNextDayUnlocked;
-              const isWaiting = day === nextDay && !isNextDayUnlocked;
-              const statusText = isComplete
-                ? "Saved"
-                : isAvailable
-                  ? "Ready to save"
-                  : isWaiting
-                    ? `Unlocks in ${formatCountdown(timeUntilUnlock)}`
-                    : "Locked";
+              const isAvailable = !isComplete;
+              const statusText = isComplete ? "Saved" : "Ready to save";
               return (
                 <button
                   aria-label={`Day ${day}, ${formatKs(amount)} Ks, ${statusText}`}
                   aria-pressed={isComplete}
-                  className={`day-card ${isComplete ? "day-card-complete" : isAvailable ? "day-card-ready" : "day-card-locked"}`}
+                  className={`day-card ${isComplete ? "day-card-complete" : "day-card-ready"}`}
                   disabled={!isAvailable}
                   key={`${challenge.id}-${day}`}
                   onClick={() => completeDay(day)}
@@ -2038,31 +1852,8 @@ function App() {
                           strokeWidth="2"
                         />
                       </svg>
-                    ) : isAvailable ? (
-                      <PiggyIcon className="h-5 w-5" />
                     ) : (
-                      <svg
-                        aria-hidden="true"
-                        className="h-5 w-5"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                      >
-                        <rect
-                          height="10"
-                          rx="2"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          width="14"
-                          x="5"
-                          y="10"
-                        />
-                        <path
-                          d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v2"
-                          stroke="currentColor"
-                          strokeLinecap="round"
-                          strokeWidth="1.8"
-                        />
-                      </svg>
+                      <PiggyIcon className="h-5 w-5" />
                     )}
                   </span>
                   <span className="mt-1 text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">
@@ -2075,7 +1866,7 @@ function App() {
                     Ks
                   </span>
                   <span
-                    className={`day-card-status ${isComplete ? "day-card-status-complete" : isAvailable ? "day-card-status-ready" : isWaiting ? "day-card-status-waiting" : "day-card-status-locked"}`}
+                    className={`day-card-status ${isComplete ? "day-card-status-complete" : "day-card-status-ready"}`}
                   >
                     {statusText}
                   </span>

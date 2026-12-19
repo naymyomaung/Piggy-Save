@@ -213,7 +213,7 @@ function HomeDashboard({
                 />
               </div>
               <p className="home-summary-empty">
-                Create a monthly goal to track your savings through the year and unlock monthly badges.
+                Create a monthly goal to track all 12 months and unlock monthly badges.
               </p>
             </>
           )}

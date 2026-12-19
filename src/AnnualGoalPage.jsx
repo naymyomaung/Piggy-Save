@@ -17,16 +17,6 @@ function formatCompactKs(amount) {
   return `${formatKs(amount)} Ks`;
 }
 
-function formatMonthCountdown(milliseconds) {
-  const totalSeconds = Math.max(0, Math.ceil(milliseconds / 1000));
-  const days = Math.floor(totalSeconds / 86400);
-  const hours = Math.floor((totalSeconds % 86400) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  return `${days}d ${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0")}m ${String(seconds).padStart(2, "0")}s`;
-}
-
 function getMonths(startYear, startMonth) {
   return Array.from({ length: 12 }, (_, index) => {
     const date = new Date(startYear, startMonth + index, 1);
@@ -65,16 +55,8 @@ function drawWrappedText(context, text, x, y, maxWidth, lineHeight) {
   return y;
 }
 
-function AnnualGoalPage({
-  onGoalChange,
-  temporaryMonthOffset = 0,
-  temporaryTestMode = false,
-}) {
+function AnnualGoalPage({ onGoalChange }) {
   const [goal, setGoal] = useState(null);
-  const [currentMonthStart, setCurrentMonthStart] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
   const [isLoading, setIsLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [pageError, setPageError] = useState("");
@@ -96,27 +78,6 @@ function AnnualGoalPage({
   const [isSaving, setIsSaving] = useState(false);
   const imageInputRef = useRef(null);
   const [removeImage, setRemoveImage] = useState(false);
-
-  useEffect(() => {
-    const now = new Date();
-    setCurrentMonthStart(
-      temporaryTestMode
-        ? new Date(now.getFullYear(), now.getMonth() + temporaryMonthOffset, 1)
-        : new Date(now.getFullYear(), now.getMonth(), 1),
-    );
-
-    if (temporaryTestMode) return undefined;
-
-    const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-    const timeoutId = window.setTimeout(() => {
-      const current = new Date();
-      setCurrentMonthStart(
-        new Date(current.getFullYear(), current.getMonth(), 1),
-      );
-    }, nextMonthStart.getTime() - now.getTime() + 100);
-
-    return () => window.clearTimeout(timeoutId);
-  }, [temporaryMonthOffset, temporaryTestMode]);
 
   useEffect(() => {
     let isCurrent = true;
@@ -170,10 +131,6 @@ function AnnualGoalPage({
     () => (goal ? getMonths(goal.startYear, goal.startMonth) : []),
     [goal?.startMonth, goal?.startYear],
   );
-  const hasLockedMonths = months.some(
-    (month) => new Date(month.year, month.monthIndex, 1) > currentMonthStart,
-  );
-  const [countdownNow, setCountdownNow] = useState(() => Date.now());
   const savedAmount = goal
     ? goal.monthlyAmounts.reduce((sum, amount) => sum + amount, 0)
     : 0;
@@ -187,15 +144,6 @@ function AnnualGoalPage({
     ? Math.min(100, Math.round((savedAmount / goal.target) * 100))
     : 0;
 
-  useEffect(() => {
-    if (!hasLockedMonths) return undefined;
-
-    const intervalId = window.setInterval(() => {
-      setCountdownNow(Date.now());
-    }, 1000);
-
-    return () => window.clearInterval(intervalId);
-  }, [hasLockedMonths]);
 
   function openGoalForm(edit = false) {
     setIsEditingGoal(edit);
@@ -289,12 +237,7 @@ function AnnualGoalPage({
 
   function openMonthForm(index) {
     const month = months[index];
-    if (
-      !month ||
-      new Date(month.year, month.monthIndex, 1) > currentMonthStart
-    ) {
-      return;
-    }
+    if (!month) return;
 
     setMonthToEdit(index);
     setMonthAmountInput(
@@ -306,11 +249,8 @@ function AnnualGoalPage({
   async function submitMonthAmount(event) {
     event.preventDefault();
     const month = monthToEdit === null ? null : months[monthToEdit];
-    if (
-      !month ||
-      new Date(month.year, month.monthIndex, 1) > currentMonthStart
-    ) {
-      setMonthError("This month is locked until its calendar month begins.");
+    if (!month) {
+      setMonthError("Choose a month before saving.");
       return;
     }
 
@@ -703,31 +643,16 @@ function AnnualGoalPage({
                   <h2>12 months</h2>
                 </div>
                 <p>
-                  Months unlock on their calendar start date; past months stay
-                  editable.
+                  All 12 months are open; edit them in any order.
                 </p>
               </div>
               <div className="annual-month-grid">
                 {months.map((month, index) => {
                   const amount = goal.monthlyAmounts[index];
-                  const unlockDate = new Date(
-                    month.year,
-                    month.monthIndex,
-                    1,
-                  );
-                  const isLocked = unlockDate > currentMonthStart;
-                  const countdown = formatMonthCountdown(
-                    unlockDate.getTime() - countdownNow,
-                  );
                   return (
                     <button
-                      aria-label={
-                        isLocked
-                          ? `${month.label} ${month.year}: locked until ${month.label} 1, ${month.year}. Opens in ${countdown}.`
-                          : `${month.label} ${month.year}: ${formatCompactKs(amount)} saved. Edit amount.`
-                      }
-                      className={`annual-month-card ${amount > 0 ? "annual-month-card-saved" : ""} ${isLocked ? "annual-month-card-locked" : ""}`}
-                      disabled={isLocked}
+                      aria-label={`${month.label} ${month.year}: ${formatCompactKs(amount)} saved. Edit amount.`}
+                      className={`annual-month-card ${amount > 0 ? "annual-month-card-saved" : ""}`}
                       key={`${month.year}-${month.label}`}
                       onClick={() => openMonthForm(index)}
                       type="button"
@@ -738,18 +663,12 @@ function AnnualGoalPage({
                       <span className="annual-month-name">{month.label}</span>
                       <span className="annual-month-year">{month.year}</span>
                       <strong>
-                        {isLocked
-                          ? countdown
-                          : amount > 0
-                            ? formatCompactKs(amount)
-                            : "Add savings"}
+                        {amount > 0 ? formatCompactKs(amount) : "Add savings"}
                       </strong>
                       <span className="annual-month-status">
-                        {isLocked
-                          ? `Unlocks ${month.label} 1`
-                          : amount > 0
-                            ? "Recorded · Tap to edit"
-                            : "Tap to add"}
+                        {amount > 0
+                          ? "Recorded · Tap to edit"
+                          : "Tap to add"}
                       </span>
                     </button>
                   );

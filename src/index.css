@@ -396,30 +396,6 @@ button {
   color: #873554;
 }
 
-.temporary-test-card {
-  display: grid;
-  gap: 1rem;
-  margin-top: 1rem;
-  border-style: dashed;
-  border-color: #e5a9be;
-  font-family: "DM Sans", sans-serif;
-  line-height: 1.55;
-}
-
-.temporary-test-status {
-  display: grid;
-  gap: 0.35rem;
-  border-radius: 0.8rem;
-  background: #fff0f5;
-  color: #8d5368;
-  padding: 0.75rem 0.85rem;
-  font-size: 0.78rem;
-}
-
-.temporary-test-status strong {
-  color: #6d2948;
-}
-
 .annual-goal-page {
   margin: 2rem auto 0;
   padding-bottom: 2rem;

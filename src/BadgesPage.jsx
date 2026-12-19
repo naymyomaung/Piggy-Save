@@ -134,7 +134,7 @@ function BadgesPage({
         {
           title: "Monthly goal badges",
           description: !goal || goal.target === null
-            ? "Without a goal price, unlock badges by recording savings as each calendar month opens."
+            ? "Without a goal price, unlock badges by recording savings in the monthly goal."
             : "Unlock one badge at each 12.5% milestone of your yearly savings target.",
           items: annualBadges,
           label: "Monthly goal badges",
