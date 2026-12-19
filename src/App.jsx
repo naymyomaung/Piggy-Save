@@ -16,6 +16,8 @@ const BACKUP_FORMAT = "piggy-save-backup";
 const BACKUP_VERSION = 1;
 const MAX_BACKUP_FILE_SIZE = 10 * 1024 * 1024;
 const DAY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const TEMP_TEST_MODE_KEY = "piggy-save-temporary-test-mode";
+const TEMP_MONTH_OFFSET_KEY = "piggy-save-temporary-month-offset";
 
 function readClaimedBadgeIds() {
   try {
@@ -546,6 +548,17 @@ function App() {
   const [pendingBackup, setPendingBackup] = useState(null);
   const backupFileInputRef = useRef(null);
   const annualGoalLoadTokenRef = useRef(0);
+  const [isTemporaryTestMode, setIsTemporaryTestMode] = useState(
+    () => window.sessionStorage.getItem(TEMP_TEST_MODE_KEY) === "true",
+  );
+  const [temporaryMonthOffset, setTemporaryMonthOffset] = useState(() => {
+    const savedOffset = Number(
+      window.sessionStorage.getItem(TEMP_MONTH_OFFSET_KEY) ?? "0",
+    );
+    return Number.isInteger(savedOffset) && savedOffset >= 0 && savedOffset <= 11
+      ? savedOffset
+      : 0;
+  });
 
   const allChallenges = [...challenges, ...progress.customChallenges];
   const challenge =
@@ -605,7 +618,8 @@ function App() {
       ? latestCompletionTime + DAY_COOLDOWN_MS
       : 0;
   const isNextDayUnlocked =
-    nextDay !== null && (!nextUnlockAt || now >= nextUnlockAt);
+    nextDay !== null &&
+    (isTemporaryTestMode || !nextUnlockAt || now >= nextUnlockAt);
   const timeUntilUnlock = nextUnlockAt
     ? Math.max(0, nextUnlockAt - now)
     : 0;
@@ -673,7 +687,12 @@ function App() {
   }, [isChallengeMenuOpen, isMobileNavOpen]);
 
   useEffect(() => {
-    if (!nextDay || !nextUnlockAt || nextUnlockAt <= Date.now()) return;
+    if (
+      isTemporaryTestMode ||
+      !nextDay ||
+      !nextUnlockAt ||
+      nextUnlockAt <= Date.now()
+    ) return;
 
     const intervalId = window.setInterval(() => {
       const currentTime = Date.now();
@@ -684,7 +703,7 @@ function App() {
     }, 1000);
 
     return () => window.clearInterval(intervalId);
-  }, [nextDay, nextUnlockAt]);
+  }, [isTemporaryTestMode, nextDay, nextUnlockAt]);
 
   useEffect(() => {
     if (!hasHydrated) return;
@@ -730,6 +749,39 @@ function App() {
 
   function handleAnnualGoalChange(nextGoal) {
     setAnnualGoal(nextGoal);
+  }
+
+  function toggleTemporaryTestMode() {
+    setIsTemporaryTestMode((current) => {
+      const next = !current;
+      if (next) {
+        window.sessionStorage.setItem(TEMP_TEST_MODE_KEY, "true");
+      } else {
+        window.sessionStorage.removeItem(TEMP_TEST_MODE_KEY);
+      }
+      setNow(Date.now());
+      return next;
+    });
+  }
+
+  function advanceTemporaryMonth() {
+    setTemporaryMonthOffset((current) => {
+      const next = Math.min(11, current + 1);
+      window.sessionStorage.setItem(TEMP_MONTH_OFFSET_KEY, String(next));
+      return next;
+    });
+  }
+
+  function resetTemporaryMonth() {
+    setTemporaryMonthOffset(0);
+    window.sessionStorage.removeItem(TEMP_MONTH_OFFSET_KEY);
+  }
+
+  function removeTemporaryTestMode() {
+    setIsTemporaryTestMode(false);
+    setTemporaryMonthOffset(0);
+    window.sessionStorage.removeItem(TEMP_TEST_MODE_KEY);
+    window.sessionStorage.removeItem(TEMP_MONTH_OFFSET_KEY);
   }
 
   async function exportAllData() {
@@ -1740,9 +1792,76 @@ function App() {
                 </p>
               )}
             </section>
+            <section
+              aria-labelledby="temporary-test-title"
+              className="about-card temporary-test-card"
+            >
+              <header className="about-backup-heading">
+                <span className="about-kicker">TEMPORARY TEST</span>
+                <h2 id="temporary-test-title">Unlock flow controls</h2>
+                <p>
+                  Test the 30-day and monthly unlock flows without changing
+                  saved amounts or real calendar data.
+                </p>
+              </header>
+              <div className="temporary-test-status" role="status">
+                <span>
+                  30-day cooldown:{" "}
+                  <strong>
+                    {isTemporaryTestMode ? "Instant unlock" : "24 hours"}
+                  </strong>
+                </span>
+                <span>
+                  Monthly test offset:{" "}
+                  <strong>{temporaryMonthOffset} month(s)</strong>
+                </span>
+              </div>
+              <div className="about-backup-actions">
+                <button
+                  className={
+                    isTemporaryTestMode
+                      ? "annual-danger-button"
+                      : "annual-primary-button"
+                  }
+                  onClick={toggleTemporaryTestMode}
+                  type="button"
+                >
+                  {isTemporaryTestMode
+                    ? "Disable instant 30-day unlock"
+                    : "Enable instant 30-day unlock"}
+                </button>
+                <button
+                  className="annual-secondary-button"
+                  disabled={temporaryMonthOffset >= 11}
+                  onClick={advanceTemporaryMonth}
+                  type="button"
+                >
+                  Advance 1 test month
+                </button>
+                <button
+                  className="annual-secondary-button"
+                  disabled={temporaryMonthOffset === 0}
+                  onClick={resetTemporaryMonth}
+                  type="button"
+                >
+                  Reset test month
+                </button>
+                <button
+                  className="annual-danger-button"
+                  onClick={removeTemporaryTestMode}
+                  type="button"
+                >
+                  Remove temporary test
+                </button>
+              </div>
+            </section>
           </section>
         ) : isAnnualGoalPage ? (
-          <AnnualGoalPage onGoalChange={handleAnnualGoalChange} />
+          <AnnualGoalPage
+            onGoalChange={handleAnnualGoalChange}
+            temporaryMonthOffset={temporaryMonthOffset}
+            temporaryTestMode={isTemporaryTestMode}
+          />
         ) : isBadgesPage ? (
           <BadgesPage
             claimError={badgeClaimError}
@@ -1839,7 +1958,9 @@ function App() {
                 Feed your piggy every day!
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Save the unlocked day; the next day opens 24 hours later.
+                {isTemporaryTestMode
+                  ? "Temporary test mode: every next day unlocks instantly."
+                  : "Save the unlocked day; the next day opens 24 hours later."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1">

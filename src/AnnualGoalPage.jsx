@@ -65,7 +65,11 @@ function drawWrappedText(context, text, x, y, maxWidth, lineHeight) {
   return y;
 }
 
-function AnnualGoalPage({ onGoalChange }) {
+function AnnualGoalPage({
+  onGoalChange,
+  temporaryMonthOffset = 0,
+  temporaryTestMode = false,
+}) {
   const [goal, setGoal] = useState(null);
   const [currentMonthStart, setCurrentMonthStart] = useState(() => {
     const now = new Date();
@@ -95,6 +99,14 @@ function AnnualGoalPage({ onGoalChange }) {
 
   useEffect(() => {
     const now = new Date();
+    setCurrentMonthStart(
+      temporaryTestMode
+        ? new Date(now.getFullYear(), now.getMonth() + temporaryMonthOffset, 1)
+        : new Date(now.getFullYear(), now.getMonth(), 1),
+    );
+
+    if (temporaryTestMode) return undefined;
+
     const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     const timeoutId = window.setTimeout(() => {
       const current = new Date();
@@ -104,7 +116,7 @@ function AnnualGoalPage({ onGoalChange }) {
     }, nextMonthStart.getTime() - now.getTime() + 100);
 
     return () => window.clearTimeout(timeoutId);
-  }, [currentMonthStart]);
+  }, [temporaryMonthOffset, temporaryTestMode]);
 
   useEffect(() => {
     let isCurrent = true;
