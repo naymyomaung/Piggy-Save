@@ -1,10 +1,46 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import AnnualGoalPage from "./AnnualGoalPage.jsx";
 import BadgesPage from "./BadgesPage.jsx";
+import { BADGE_COUNT, getBadgeProgress } from "./badgeData.js";
 import HomeDashboard from "./HomeDashboard.jsx";
+import {
+  deleteAnnualGoal,
+  isAnnualGoalRecord,
+  loadAnnualGoal,
+  saveAnnualGoal,
+} from "./annualGoalStorage.js";
 
 const STORAGE_KEY = "little-by-little-savings-v1";
+const BADGE_CLAIMS_STORAGE_KEY = "piggy-save-claimed-badges-v1";
+const BACKUP_FORMAT = "piggy-save-backup";
+const BACKUP_VERSION = 1;
+const MAX_BACKUP_FILE_SIZE = 10 * 1024 * 1024;
 const DAY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+function readClaimedBadgeIds() {
+  try {
+    const stored = window.localStorage.getItem(BADGE_CLAIMS_STORAGE_KEY);
+    if (stored === null) return { value: [], error: "" };
+
+    const parsed = JSON.parse(stored);
+    if (
+      !Array.isArray(parsed) ||
+      parsed.some(
+        (id) => !Number.isInteger(id) || id < 0 || id >= BADGE_COUNT,
+      )
+    ) {
+      throw new Error("Saved badge claims are invalid.");
+    }
+
+    return { value: [...new Set(parsed)], error: "" };
+  } catch (error) {
+    console.error("Could not read claimed badges from local storage.", error);
+    return {
+      value: [],
+      error: "Saved badge claims could not be loaded. Try reloading this page.",
+    };
+  }
+}
 
 const challenges = [
   {
@@ -75,6 +111,208 @@ function isValidCustomChallenge(challenge) {
     challenge.dailyAmounts.reduce((sum, amount) => sum + amount, 0) ===
       challenge.goal
   );
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeBackupProgress(snapshot) {
+  if (
+    !isPlainObject(snapshot) ||
+    !Array.isArray(snapshot.customChallenges) ||
+    !isPlainObject(snapshot.completedDays) ||
+    !isPlainObject(snapshot.completedAt)
+  ) {
+    throw new Error("Backup challenge progress is missing or invalid.");
+  }
+
+  const customChallenges = snapshot.customChallenges;
+  const customIds = customChallenges.map((item) =>
+    isPlainObject(item) ? item.id : null,
+  );
+  if (
+    !customChallenges.every(
+      (item) =>
+        isValidCustomChallenge(item) &&
+        typeof item.title === "string" &&
+        item.title.trim().length > 0 &&
+        item.title.length <= 40,
+    ) ||
+    new Set(customIds).size !== customIds.length
+  ) {
+    throw new Error("Backup contains invalid custom challenges.");
+  }
+
+  const allChallenges = [...challenges, ...customChallenges];
+  const challengeIds = new Set(allChallenges.map(({ id }) => id));
+  if (!challengeIds.has(snapshot.selectedChallenge)) {
+    throw new Error("Backup does not contain its selected challenge.");
+  }
+
+  for (const [id, days] of Object.entries(snapshot.completedDays)) {
+    if (
+      !challengeIds.has(id) ||
+      !Array.isArray(days) ||
+      days.some((day) => !Number.isInteger(day) || day < 1 || day > 30)
+    ) {
+      throw new Error("Backup contains invalid completed-day data.");
+    }
+  }
+
+  for (const [id, completionTimes] of Object.entries(snapshot.completedAt)) {
+    if (!challengeIds.has(id) || !isPlainObject(completionTimes)) {
+      throw new Error("Backup contains invalid completion-time data.");
+    }
+    for (const [day, timestamp] of Object.entries(completionTimes)) {
+      if (
+        !/^(?:[1-9]|1\d|2\d|30)$/.test(day) ||
+        !Number.isFinite(timestamp) ||
+        timestamp <= 0
+      ) {
+        throw new Error("Backup contains invalid completion-time data.");
+      }
+    }
+  }
+
+  const completedDays = Object.fromEntries(
+    allChallenges.map(({ id }) => [
+      id,
+      [...new Set(snapshot.completedDays[id] ?? [])].sort(
+        (first, second) => first - second,
+      ),
+    ]),
+  );
+  const now = Date.now();
+  const completedAt = Object.fromEntries(
+    allChallenges.map(({ id }) => {
+      const savedTimes = snapshot.completedAt[id] ?? {};
+      return [
+        id,
+        Object.fromEntries(
+          (completedDays[id] ?? []).map((day) => {
+            const timestamp = savedTimes[day];
+            return [
+              day,
+              Number.isFinite(timestamp) &&
+              timestamp > 0 &&
+              timestamp <= now
+                ? timestamp
+                : now - DAY_COOLDOWN_MS,
+            ];
+          }),
+        ),
+      ];
+    }),
+  );
+
+  return {
+    selectedChallenge: snapshot.selectedChallenge,
+    completedDays,
+    completedAt,
+    customChallenges,
+  };
+}
+
+function prepareBackupProgress(progress) {
+  const allChallenges = [...challenges, ...progress.customChallenges];
+  return {
+    selectedChallenge: progress.selectedChallenge,
+    completedDays: Object.fromEntries(
+      allChallenges.map(({ id }) => [id, progress.completedDays[id] ?? []]),
+    ),
+    completedAt: Object.fromEntries(
+      allChallenges.map(({ id }) => [id, progress.completedAt[id] ?? {}]),
+    ),
+    customChallenges: progress.customChallenges,
+  };
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("The goal image could not be added to the backup."));
+      }
+    };
+    reader.onerror = () =>
+      reject(reader.error ?? new Error("The goal image could not be read."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function decodeBackupImage(dataUrl) {
+  const match =
+    typeof dataUrl === "string" &&
+    /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i.exec(
+      dataUrl,
+    );
+  if (!match) {
+    throw new Error("Backup goal image is not a supported image.");
+  }
+
+  let binary;
+  try {
+    binary = atob(match[2]);
+  } catch {
+    throw new Error("Backup goal image data is corrupted.");
+  }
+  if (binary.length > 5 * 1024 * 1024) {
+    throw new Error("Backup goal image is larger than 5 MB.");
+  }
+
+  const bytes = Uint8Array.from(binary, (character) =>
+    character.charCodeAt(0),
+  );
+  return new Blob([bytes], { type: match[1] });
+}
+
+function parseBackupDocument(document) {
+  if (
+    !isPlainObject(document) ||
+    document.format !== BACKUP_FORMAT ||
+    document.version !== BACKUP_VERSION ||
+    !isPlainObject(document.data)
+  ) {
+    throw new Error("This is not a supported Piggy Save backup file.");
+  }
+
+  const { progress, claimedBadgeIds, annualGoal: savedGoal } = document.data;
+  const normalizedProgress = normalizeBackupProgress(progress);
+  if (
+    !Array.isArray(claimedBadgeIds) ||
+    claimedBadgeIds.some(
+      (id) => !Number.isInteger(id) || id < 0 || id >= BADGE_COUNT,
+    )
+  ) {
+    throw new Error("Backup contains invalid claimed-badge data.");
+  }
+
+  let annualGoal = null;
+  if (savedGoal !== null) {
+    if (!isPlainObject(savedGoal)) {
+      throw new Error("Backup contains invalid monthly-goal data.");
+    }
+    annualGoal = {
+      ...savedGoal,
+      image:
+        savedGoal.image === null ? null : decodeBackupImage(savedGoal.image),
+    };
+    if (!isAnnualGoalRecord(annualGoal)) {
+      throw new Error("Backup contains invalid monthly-goal data.");
+    }
+  }
+
+  return {
+    progress: normalizedProgress,
+    claimedBadgeIds: [...new Set(claimedBadgeIds)].sort(
+      (first, second) => first - second,
+    ),
+    annualGoal,
+  };
 }
 
 function readProgress() {
@@ -154,9 +392,13 @@ function readProgress() {
         ];
       }),
     );
-
     return {
-      value: { selectedChallenge, completedDays, completedAt, customChallenges },
+      value: {
+        selectedChallenge,
+        completedDays,
+        completedAt,
+        customChallenges,
+      },
       error: "",
     };
   } catch (error) {
@@ -267,7 +509,15 @@ function PiggyIcon({ className = "" }) {
 
 function App() {
   const [storedSnapshot] = useState(readProgress);
+  const [badgeClaimSnapshot] = useState(readClaimedBadgeIds);
   const [progress, setProgress] = useState(storedSnapshot.value);
+  const [claimedBadgeIds, setClaimedBadgeIds] = useState(
+    badgeClaimSnapshot.value,
+  );
+  const [badgeClaimError, setBadgeClaimError] = useState(
+    badgeClaimSnapshot.error,
+  );
+  const [annualGoal, setAnnualGoal] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const [storageError, setStorageError] = useState(storedSnapshot.error);
   const [downloadError, setDownloadError] = useState("");
@@ -282,12 +532,20 @@ function App() {
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
   const [isNewlyCreated, setIsNewlyCreated] = useState(false);
   const [challengeToDelete, setChallengeToDelete] = useState(null);
+  const [challengeToStart, setChallengeToStart] = useState(null);
   const challengeMenuRef = useRef(null);
   const mobileNavToggleRef = useRef(null);
   const [customTitleInput, setCustomTitleInput] = useState("");
   const [customTitleError, setCustomTitleError] = useState("");
   const [customGoalInput, setCustomGoalInput] = useState("");
   const [customGoalError, setCustomGoalError] = useState("");
+  const [backupStatus, setBackupStatus] = useState("");
+  const [backupError, setBackupError] = useState("");
+  const [isExportingBackup, setIsExportingBackup] = useState(false);
+  const [isImportingBackup, setIsImportingBackup] = useState(false);
+  const [pendingBackup, setPendingBackup] = useState(null);
+  const backupFileInputRef = useRef(null);
+  const annualGoalLoadTokenRef = useRef(0);
 
   const allChallenges = [...challenges, ...progress.customChallenges];
   const challenge =
@@ -300,6 +558,21 @@ function App() {
     [challenge],
   );
   const completedDays = progress.completedDays[challenge.id] ?? [];
+  const annualSavedAmount = annualGoal
+    ? annualGoal.monthlyAmounts.reduce((sum, amount) => sum + amount, 0)
+    : 0;
+  const badgeProgress = useMemo(
+    () =>
+      getBadgeProgress(
+        annualGoal?.target ?? null,
+        annualSavedAmount,
+        completedDays.length,
+      ),
+    [annualGoal, annualSavedAmount, completedDays.length],
+  );
+  const badgesReadyToClaim = badgeProgress.filter(
+    ({ index, unlocked }) => unlocked && !claimedBadgeIds.includes(index),
+  ).length;
   const savedAmount = completedDays.reduce(
     (sum, day) => sum + dailyAmounts[day - 1],
     0,
@@ -330,6 +603,25 @@ function App() {
 
   useEffect(() => {
     setHasHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    let isCurrent = true;
+    const requestToken = ++annualGoalLoadTokenRef.current;
+
+    loadAnnualGoal()
+      .then((savedGoal) => {
+        if (isCurrent && annualGoalLoadTokenRef.current === requestToken) {
+          setAnnualGoal(savedGoal);
+        }
+      })
+      .catch((error) => {
+        console.error("Could not load the goal for badge navigation.", error);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -372,28 +664,6 @@ function App() {
   }, [isChallengeMenuOpen, isMobileNavOpen]);
 
   useEffect(() => {
-    document.title = isAboutPage
-      ? "About | Piggy Save"
-      : isBadgesPage
-        ? "Savings Badges | Piggy Save"
-        : isAnnualGoalPage
-          ? "Monthly Goal | Piggy Save"
-          : isDashboardPage
-            ? "Home | Piggy Save"
-            : isCustomChallenge
-              ? `${challenge.title} · ${formatCompactKs(challenge.goal)} | Piggy Save`
-              : `${formatCompactKs(challenge.goal)} Savings Challenge | Piggy Save`;
-  }, [
-    challenge.goal,
-    challenge.title,
-    isDashboardPage,
-    isAboutPage,
-    isAnnualGoalPage,
-    isBadgesPage,
-    isCustomChallenge,
-  ]);
-
-  useEffect(() => {
     if (!nextDay || !nextUnlockAt || nextUnlockAt <= Date.now()) return;
 
     const intervalId = window.setInterval(() => {
@@ -419,14 +689,260 @@ function App() {
     }
   }, [hasHydrated, progress]);
 
+  function handleClaimBadge(index) {
+    if (badgeClaimError || claimedBadgeIds.includes(index)) return false;
+
+    const nextClaimedBadgeIds = [...claimedBadgeIds, index].sort(
+      (first, second) => first - second,
+    );
+    try {
+      window.localStorage.setItem(
+        BADGE_CLAIMS_STORAGE_KEY,
+        JSON.stringify(nextClaimedBadgeIds),
+      );
+    } catch (error) {
+      console.error("Could not save claimed badges to local storage.", error);
+      setBadgeClaimError(
+        "Your badge could not be claimed. Check browser storage and try again.",
+      );
+      return false;
+    }
+
+    setClaimedBadgeIds(nextClaimedBadgeIds);
+    setBadgeClaimError("");
+    return true;
+  }
+
+  function retryBadgeClaimLoad() {
+    const snapshot = readClaimedBadgeIds();
+    setClaimedBadgeIds(snapshot.value);
+    setBadgeClaimError(snapshot.error);
+  }
+
+  function handleAnnualGoalChange(nextGoal) {
+    setAnnualGoal(nextGoal);
+  }
+
+  async function exportAllData() {
+    setBackupError("");
+    setBackupStatus("");
+    setIsExportingBackup(true);
+
+    try {
+      const savedGoal = await loadAnnualGoal();
+      const annualGoalBackup = savedGoal
+        ? {
+            ...savedGoal,
+            image: savedGoal.image
+              ? await blobToDataUrl(savedGoal.image)
+              : null,
+          }
+        : null;
+      const backup = {
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        exportedAt: new Date().toISOString(),
+        data: {
+          progress: normalizeBackupProgress(prepareBackupProgress(progress)),
+          claimedBadgeIds,
+          annualGoal: annualGoalBackup,
+        },
+      };
+      const file = new Blob([JSON.stringify(backup, null, 2)], {
+        type: "application/json",
+      });
+      const downloadUrl = window.URL.createObjectURL(file);
+      try {
+        const link = window.document.createElement("a");
+        link.href = downloadUrl;
+        link.download = `piggy-save-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        window.document.body.append(link);
+        try {
+          link.click();
+        } finally {
+          link.remove();
+        }
+      } finally {
+        window.setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
+      }
+      setBackupStatus("Your Piggy Save backup has been downloaded.");
+    } catch (error) {
+      console.error("Could not export Piggy Save data.", error);
+      setBackupError(
+        error instanceof Error
+          ? error.message
+          : "The backup could not be exported. Please try again.",
+      );
+    } finally {
+      setIsExportingBackup(false);
+    }
+  }
+
+  async function handleBackupFileChange(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+
+    setBackupError("");
+    setBackupStatus("");
+    setPendingBackup(null);
+    if (file.size > MAX_BACKUP_FILE_SIZE) {
+      setBackupError("Choose a backup file smaller than 10 MB.");
+      return;
+    }
+
+    try {
+      const backup = JSON.parse(await file.text());
+      setPendingBackup({
+        ...parseBackupDocument(backup),
+        fileName: file.name,
+      });
+    } catch (error) {
+      console.error("Could not read the Piggy Save backup file.", error);
+      setBackupError(
+        error instanceof Error
+          ? error.message
+          : "The backup file could not be read.",
+      );
+    }
+  }
+
+  async function importBackup() {
+    if (!pendingBackup || isImportingBackup) return;
+
+    setBackupError("");
+    setBackupStatus("");
+    setIsImportingBackup(true);
+    try {
+      const previousProgress = window.localStorage.getItem(STORAGE_KEY);
+      const previousClaims = window.localStorage.getItem(
+        BADGE_CLAIMS_STORAGE_KEY,
+      );
+
+      try {
+        window.localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(pendingBackup.progress),
+        );
+        window.localStorage.setItem(
+          BADGE_CLAIMS_STORAGE_KEY,
+          JSON.stringify(pendingBackup.claimedBadgeIds),
+        );
+        if (pendingBackup.annualGoal) {
+          await saveAnnualGoal(pendingBackup.annualGoal);
+        } else {
+          await deleteAnnualGoal();
+        }
+      } catch (error) {
+        const rollbackErrors = [];
+        for (const [key, value] of [
+          [STORAGE_KEY, previousProgress],
+          [BADGE_CLAIMS_STORAGE_KEY, previousClaims],
+        ]) {
+          try {
+            if (value === null) {
+              window.localStorage.removeItem(key);
+            } else {
+              window.localStorage.setItem(key, value);
+            }
+          } catch (rollbackError) {
+            rollbackErrors.push(rollbackError);
+          }
+        }
+        if (rollbackErrors.length > 0) {
+          console.error("Could not restore all data after a failed import.", {
+            error,
+            rollbackErrors,
+          });
+          throw new Error(
+            "Import failed and the previous browser data could not be fully restored. Reload the page and check your storage.",
+          );
+        }
+        throw error;
+      }
+
+      annualGoalLoadTokenRef.current += 1;
+      setProgress(pendingBackup.progress);
+      setClaimedBadgeIds(pendingBackup.claimedBadgeIds);
+      setAnnualGoal(pendingBackup.annualGoal);
+      setBadgeClaimError("");
+      setStorageError("");
+      setPendingBackup(null);
+      setBackupStatus("Backup imported successfully on this device.");
+    } catch (error) {
+      console.error("Could not import Piggy Save data.", error);
+      setBackupError(
+        error instanceof Error
+          ? error.message
+          : "The backup could not be imported. Please try again.",
+      );
+    } finally {
+      setIsImportingBackup(false);
+    }
+  }
+
   function chooseChallenge(id) {
-    setProgress((current) => ({ ...current, selectedChallenge: id }));
+    const selectedChallenge = allChallenges.find(
+      (option) => option.id === id,
+    );
+    if (!selectedChallenge) return;
+
+    setIsChallengeMenuOpen(false);
+    setIsMobileNavOpen(false);
+    setIsBreakdownOpen(false);
+    setIsNewlyCreated(false);
+    if (selectedChallenge.id === challenge.id) {
+      setIsDashboardPage(false);
+      setIsAboutPage(false);
+      setIsAnnualGoalPage(false);
+      setIsBadgesPage(false);
+      setChallengeToStart(null);
+      window.scrollTo(0, 0);
+      return;
+    }
+    setChallengeToStart(selectedChallenge);
+  }
+
+  function startSelectedChallenge() {
+    if (!challengeToStart) return;
+
+    const selectedChallenge = challengeToStart;
+    const isNewCustomChallenge =
+      selectedChallenge.id.startsWith("custom-") &&
+      !progress.customChallenges.some(({ id }) => id === selectedChallenge.id);
+    setProgress((current) => {
+      const isAlreadySaved = current.customChallenges.some(
+        ({ id }) => id === selectedChallenge.id,
+      );
+      return {
+        ...current,
+        selectedChallenge: selectedChallenge.id,
+        customChallenges:
+          isNewCustomChallenge && !isAlreadySaved
+            ? [...current.customChallenges, selectedChallenge]
+            : current.customChallenges,
+        completedDays: {
+          ...current.completedDays,
+          [challenge.id]: [],
+          ...(isNewCustomChallenge ? { [selectedChallenge.id]: [] } : {}),
+        },
+        completedAt: {
+          ...current.completedAt,
+          [challenge.id]: {},
+          ...(isNewCustomChallenge ? { [selectedChallenge.id]: {} } : {}),
+        },
+      };
+    });
+    setChallengeToStart(null);
     setIsDashboardPage(false);
     setIsAboutPage(false);
     setIsAnnualGoalPage(false);
     setIsBadgesPage(false);
     setIsChallengeMenuOpen(false);
     setIsMobileNavOpen(false);
+    setIsBreakdownOpen(isNewCustomChallenge);
+    setIsNewlyCreated(isNewCustomChallenge);
     window.scrollTo(0, 0);
   }
 
@@ -458,30 +974,16 @@ function App() {
       dailyAmounts: makeRandomDailyAmounts(goal),
     };
 
-    setProgress((current) => ({
-      ...current,
-      selectedChallenge: newChallenge.id,
-      customChallenges: [...current.customChallenges, newChallenge],
-      completedDays: {
-        ...current.completedDays,
-        [newChallenge.id]: [],
-      },
-      completedAt: {
-        ...current.completedAt,
-        [newChallenge.id]: {},
-      },
-    }));
-    setIsDashboardPage(false);
-    setIsAboutPage(false);
-    setIsAnnualGoalPage(false);
-    setIsBadgesPage(false);
     setIsCustomModalOpen(false);
+    setIsChallengeMenuOpen(false);
+    setIsMobileNavOpen(false);
     setCustomTitleInput("");
     setCustomTitleError("");
     setCustomGoalInput("");
     setCustomGoalError("");
     setIsNewlyCreated(true);
-    setIsBreakdownOpen(true);
+    setIsBreakdownOpen(false);
+    setChallengeToStart(newChallenge);
   }
 
   function openCustomModal() {
@@ -951,6 +1453,15 @@ function App() {
                 type="button"
               >
                 Badges
+                {badgesReadyToClaim > 0 && (
+                  <span
+                    aria-label={`${badgesReadyToClaim} badge${badgesReadyToClaim === 1 ? "" : "s"} ready to claim`}
+                    aria-live="polite"
+                    className="badge-nav-count"
+                  >
+                    {badgesReadyToClaim}
+                  </span>
+                )}
               </button>
               <button
                 aria-current={isAboutPage ? "page" : undefined}
@@ -974,6 +1485,8 @@ function App() {
 
         {isDashboardPage ? (
           <HomeDashboard
+            badgeClaimError={badgeClaimError}
+            claimedBadgeIds={claimedBadgeIds}
             challengeGoal={challenge.goal}
             challengeName={
               isCustomChallenge
@@ -1009,7 +1522,89 @@ function App() {
             <header className="about-heading">
               <span className="about-kicker">About Piggy Save</span>
               <h1 id="about-title">
-                2027 မှာ ငွေစုတဲ့ အလေ့အကျင့်လေးဖြစ်အောင် ကြိုးစားကြည့်ပါ။ 🦢
+                2027 မှာ ငွေစုတဲ့ အလေ့အကျင့်လေးဖြစ်အောင် ကြိုးစားကြည့်ပါ။
+                <svg
+                  aria-hidden="true"
+                  className="about-heading-piggy"
+                  viewBox="0 0 96 96"
+                >
+                  <defs>
+                    <linearGradient
+                      id="piggy-face"
+                      x1="23"
+                      x2="72"
+                      y1="20"
+                      y2="82"
+                      gradientUnits="userSpaceOnUse"
+                    >
+                      <stop stopColor="#fff0f5" />
+                      <stop offset="1" stopColor="#f7b8ce" />
+                    </linearGradient>
+                    <linearGradient
+                      id="piggy-ear"
+                      x1="20"
+                      x2="76"
+                      y1="16"
+                      y2="43"
+                      gradientUnits="userSpaceOnUse"
+                    >
+                      <stop stopColor="#ffdce8" />
+                      <stop offset="1" stopColor="#ec91b2" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="m27 40-10-21c-1-3 2-5 5-3l22 14c-7 1-13 5-17 10Zm42 0 10-21c1-3-2-5-5-3L52 30c7 1 13 5 17 10Z"
+                    fill="url(#piggy-ear)"
+                    stroke="#cf6f93"
+                    strokeLinejoin="round"
+                    strokeWidth="2.5"
+                  />
+                  <path
+                    d="m26 34-5-12 15 9c-4 1-7 2-10 4Zm44 0 5-12-15 9c4 1 7 2 10 4Z"
+                    fill="#f5a9c2"
+                  />
+                  <path
+                    d="M14 52c0-20 14-34 34-34s34 14 34 34v8c0 17-13 27-34 27S14 77 14 60Z"
+                    fill="url(#piggy-face)"
+                    stroke="#cf6f93"
+                    strokeLinejoin="round"
+                    strokeWidth="2.5"
+                  />
+                  <circle cx="35" cy="51" r="2.5" fill="#71364c" />
+                  <circle cx="61" cy="51" r="2.5" fill="#71364c" />
+                  <ellipse cx="27" cy="62" rx="6" ry="3.5" fill="#ee91b1" opacity=".8" />
+                  <ellipse cx="69" cy="62" rx="6" ry="3.5" fill="#ee91b1" opacity=".8" />
+                  <ellipse
+                    cx="48"
+                    cy="62"
+                    rx="15"
+                    ry="11"
+                    fill="#f6a8c1"
+                    stroke="#cf6f93"
+                    strokeWidth="2"
+                  />
+                  <ellipse cx="42.5" cy="62" rx="2" ry="2.8" fill="#a8476b" />
+                  <ellipse cx="53.5" cy="62" rx="2" ry="2.8" fill="#a8476b" />
+                  <path
+                    d="M41 74q7 6 14 0"
+                    fill="none"
+                    stroke="#a8476b"
+                    strokeLinecap="round"
+                    strokeWidth="2"
+                  />
+                  <path
+                    d="m47 12 1.5 3.5L52 17l-3.5 1.5L47 22l-1.5-3.5L42 17l3.5-1.5Z"
+                    fill="#e987aa"
+                  />
+                  <path
+                    d="m10 46 1.2 2.8L14 50l-2.8 1.2L10 54l-1.2-2.8L6 50l2.8-1.2Z"
+                    fill="#e987aa"
+                  />
+                  <path
+                    d="m84 43 1.2 2.8L88 47l-2.8 1.2L84 51l-1.2-2.8L80 47l2.8-1.2Z"
+                    fill="#e987aa"
+                  />
+                </svg>
               </h1>
             </header>
             <div className="about-card">
@@ -1049,11 +1644,104 @@ function App() {
                 Idea by <strong>Rain Study Diary</strong>
               </p>
             </div>
+            <section
+              aria-labelledby="data-backup-title"
+              className="about-card about-backup-card"
+            >
+              <header className="about-backup-heading">
+                <span className="about-kicker">MOVE YOUR DATA</span>
+                <h2 id="data-backup-title">Backup &amp; transfer</h2>
+                <p>
+                  Export your challenge progress, custom challenges, claimed
+                  badges, monthly goal, and goal photo to move them to another
+                  device.
+                </p>
+              </header>
+              <div className="about-backup-actions">
+                <button
+                  className="annual-primary-button"
+                  disabled={isExportingBackup || isImportingBackup}
+                  onClick={exportAllData}
+                  type="button"
+                >
+                  {isExportingBackup ? "Preparing backup…" : "Export all data"}
+                </button>
+                <button
+                  className="annual-secondary-button"
+                  disabled={isExportingBackup || isImportingBackup}
+                  onClick={() => backupFileInputRef.current?.click()}
+                  type="button"
+                >
+                  Choose backup to import
+                </button>
+                <input
+                  accept=".json,application/json"
+                  aria-label="Choose a Piggy Save backup file"
+                  hidden
+                  onChange={handleBackupFileChange}
+                  ref={backupFileInputRef}
+                  type="file"
+                />
+              </div>
+              <p className="about-backup-note">
+                Importing replaces the data currently saved on this device.
+                Review the file before confirming the import.
+              </p>
+              {pendingBackup && (
+                <div
+                  aria-labelledby="backup-confirmation-title"
+                  className="about-backup-confirmation"
+                  role="group"
+                >
+                  <div>
+                    <h3 id="backup-confirmation-title">Confirm data import</h3>
+                    <p>
+                      Import <strong>{pendingBackup.fileName}</strong> and
+                      replace this device’s saved data?
+                    </p>
+                  </div>
+                  <div className="about-backup-actions">
+                    <button
+                      className="annual-danger-button"
+                      disabled={isImportingBackup}
+                      onClick={importBackup}
+                      type="button"
+                    >
+                      {isImportingBackup ? "Importing…" : "Replace current data"}
+                    </button>
+                    <button
+                      className="annual-secondary-button"
+                      disabled={isImportingBackup}
+                      onClick={() => setPendingBackup(null)}
+                      type="button"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+              {backupStatus && (
+                <p className="about-backup-status" role="status">
+                  {backupStatus}
+                </p>
+              )}
+              {backupError && (
+                <p className="about-backup-error" role="alert">
+                  {backupError}
+                </p>
+              )}
+            </section>
           </section>
         ) : isAnnualGoalPage ? (
-          <AnnualGoalPage />
+          <AnnualGoalPage onGoalChange={handleAnnualGoalChange} />
         ) : isBadgesPage ? (
-          <BadgesPage completedDayCount={completedDays.length} />
+          <BadgesPage
+            claimError={badgeClaimError}
+            claimedBadgeIds={claimedBadgeIds}
+            completedDayCount={completedDays.length}
+            onClaimBadge={handleClaimBadge}
+            onRetryClaims={retryBadgeClaimLoad}
+          />
         ) : (
           <>
         <header className="animate-fade-up mt-8 text-center">
@@ -1457,6 +2145,82 @@ function App() {
             >
               Back to challenge
             </button>
+          </section>
+        </div>
+      )}
+
+      {challengeToStart && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setChallengeToStart(null);
+              setIsNewlyCreated(false);
+            }
+          }}
+        >
+          <section
+            aria-describedby="start-challenge-warning"
+            aria-labelledby="start-challenge-title"
+            aria-modal="true"
+            className="challenge-modal delete-modal"
+            role="dialog"
+          >
+            <button
+              aria-label="Cancel starting challenge"
+              className="modal-close"
+              onClick={() => {
+                setChallengeToStart(null);
+                setIsNewlyCreated(false);
+              }}
+              type="button"
+            >
+              ×
+            </button>
+            <h2
+              className="text-center font-display text-2xl font-extrabold text-rose-900"
+              id="start-challenge-title"
+            >
+              Start this challenge?
+            </h2>
+            <p
+              className="mt-3 text-center text-sm leading-6 text-slate-600"
+              id="start-challenge-warning"
+            >
+              Starting{" "}
+              <strong>
+                {challengeToStart.title ??
+                  `${formatCompactKs(challengeToStart.goal)} challenge`}
+              </strong>{" "}
+              will clear the current{" "}
+              <strong>
+                {isCustomChallenge
+                  ? challenge.title
+                  : `${formatCompactKs(challenge.goal)} challenge`}
+              </strong>{" "}
+              progress ({completedDays.length} of 30 days) and restart its
+              unclaimed 30-day badge progress. Claimed badges stay saved.
+              Progress already saved under the selected challenge will remain.
+            </p>
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                className="modal-secondary"
+                onClick={() => {
+                  setChallengeToStart(null);
+                  setIsNewlyCreated(false);
+                }}
+                type="button"
+              >
+                Keep current
+              </button>
+              <button
+                className="modal-primary"
+                onClick={startSelectedChallenge}
+                type="button"
+              >
+                Start challenge
+              </button>
+            </div>
           </section>
         </div>
       )}

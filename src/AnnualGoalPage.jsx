@@ -54,7 +54,7 @@ function drawWrappedText(context, text, x, y, maxWidth, lineHeight) {
   return y;
 }
 
-function AnnualGoalPage() {
+function AnnualGoalPage({ onGoalChange }) {
   const [goal, setGoal] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -214,6 +214,7 @@ function AnnualGoalPage() {
     try {
       await saveAnnualGoal(nextGoal);
       setGoal(nextGoal);
+      onGoalChange(nextGoal);
       setPageError("");
       setIsGoalFormOpen(false);
       setImageFile(null);
@@ -257,6 +258,7 @@ function AnnualGoalPage() {
     try {
       await saveAnnualGoal(nextGoal);
       setGoal(nextGoal);
+      onGoalChange(nextGoal);
       setMonthToEdit(null);
       setPageError("");
     } catch (error) {
@@ -277,9 +279,11 @@ function AnnualGoalPage() {
         const nextGoal = { ...goal, monthlyAmounts: Array(12).fill(0) };
         await saveAnnualGoal(nextGoal);
         setGoal(nextGoal);
+        onGoalChange(nextGoal);
       } else if (confirmation === "delete") {
         await deleteAnnualGoal();
         setGoal(null);
+        onGoalChange(null);
       }
       setConfirmation("");
     } catch (error) {

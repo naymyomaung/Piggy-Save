@@ -89,7 +89,7 @@ function transact(mode, operation) {
   );
 }
 
-function isAnnualGoalRecord(record) {
+export function isAnnualGoalRecord(record) {
   return (
     record &&
     typeof record === "object" &&

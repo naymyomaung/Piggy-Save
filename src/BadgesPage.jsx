@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { loadAnnualGoal } from "./annualGoalStorage.js";
 import { getBadgeProgress } from "./badgeData.js";
 
@@ -10,11 +10,19 @@ function formatPercent(amount) {
   return `${Number(amount.toFixed(2))}%`;
 }
 
-function BadgesPage({ completedDayCount }) {
+function BadgesPage({
+  claimError,
+  claimedBadgeIds,
+  completedDayCount,
+  onClaimBadge,
+  onRetryClaims,
+}) {
   const [goal, setGoal] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loadError, setLoadError] = useState("");
+  const [celebrationBadge, setCelebrationBadge] = useState(null);
+  const celebrationCloseRef = useRef(null);
 
   useEffect(() => {
     let isCurrent = true;
@@ -41,6 +49,18 @@ function BadgesPage({ completedDayCount }) {
       isCurrent = false;
     };
   }, [loadAttempt]);
+
+  useEffect(() => {
+    if (!celebrationBadge) return;
+
+    celebrationCloseRef.current?.focus();
+    function closeOnEscape(event) {
+      if (event.key === "Escape") setCelebrationBadge(null);
+    }
+
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [celebrationBadge]);
 
   const annualSavedAmount = useMemo(
     () =>
@@ -93,6 +113,19 @@ function BadgesPage({ completedDayCount }) {
         </div>
       )}
 
+      {claimError && (
+        <div className="annual-goal-alert" role="alert">
+          <span>{claimError}</span>
+          <button
+            className="annual-text-button"
+            onClick={onRetryClaims}
+            type="button"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
       {[
         {
           title: "Monthly goal badges",
@@ -104,7 +137,7 @@ function BadgesPage({ completedDayCount }) {
         {
           title: "30-day challenge badges",
           description:
-            "Unlock badges as you complete challenge days: one about every 4 days.",
+            "Unclaimed progress follows the active challenge. Claimed badges stay saved when you start another.",
           items: challengeBadges,
           label: "30-day challenge badges",
         },
@@ -121,98 +154,196 @@ function BadgesPage({ completedDayCount }) {
             </div>
           </header>
           <div className="badge-grid">
-            {group.items.map((badge) => (
-              <article
-                aria-label={
-                  badge.unlocked
-                    ? `Badge ${badge.index + 1}, ${badge.name}, unlocked`
-                    : `Badge ${badge.index + 1}, locked`
-                }
-                className={`badge-card ${badge.unlocked ? "badge-card-unlocked" : "badge-card-locked"}`}
-                key={badge.index}
-              >
-                <div className="badge-art-frame">
-                  {badge.unlocked ? (
-                    <div
-                      aria-hidden="true"
-                      className="badge-food-art"
-                      style={{
-                        backgroundPosition: `${(badge.index % 4) * (100 / 3)}% ${Math.floor(badge.index / 4) * (100 / 3)}%`,
-                      }}
+            {group.items.map((badge) => {
+              const isClaimed = claimedBadgeIds.includes(badge.index);
+              const isRevealed = badge.unlocked || isClaimed;
+
+              return (
+                <article
+                  aria-label={
+                    isClaimed
+                      ? `Badge ${badge.index + 1}, ${badge.name}, claimed`
+                      : badge.unlocked
+                        ? `Badge ${badge.index + 1}, ${badge.name}, ready to claim`
+                        : `Badge ${badge.index + 1}, locked`
+                  }
+                  className={`badge-card ${isRevealed ? "badge-card-unlocked" : "badge-card-locked"}`}
+                  key={badge.index}
+                >
+                  {isRevealed && (
+                    <button
+                      aria-label={`Open congratulations for ${badge.name}`}
+                      className="badge-card-open"
+                      onClick={() => setCelebrationBadge(badge)}
+                      type="button"
                     />
-                  ) : (
-                    <div aria-hidden="true" className="badge-art-mystery">
-                      <span>??</span>
-                    </div>
                   )}
-                  {badge.unlocked && (
-                    <span aria-hidden="true" className="badge-state-icon">
-                      <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
-                        <path
-                          d="m5 12.5 4.2 4.2L19 7"
-                          stroke="currentColor"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth="2"
-                        />
-                      </svg>
-                    </span>
-                  )}
-                </div>
-                <div className="badge-card-details">
-                  <span className="badge-card-number">
-                    BADGE {String(badge.index + 1).padStart(2, "0")}
-                    {` · ${badge.source === "annual" ? "MONTHLY" : "30-DAY"}`}
-                    {badge.unlocked && ` · ${badge.category}`}
-                  </span>
-                  <h2 className="badge-card-name" lang="my">
-                    {badge.unlocked ? badge.name : "??"}
-                  </h2>
-                  <p className="badge-card-milestone">
-                    {badge.source === "annual"
-                      ? `${formatPercent(badge.thresholdPercent)} savings milestone`
-                      : `${badge.challengeDayThreshold} of 30 days`}
-                  </p>
-                  <div className="badge-card-progress">
-                    <div className="badge-card-progress-heading">
-                      <span>Progress</span>
-                      <span>
-                        {badge.source === "annual"
-                          ? badge.annualThreshold === null
-                            ? "Set a goal to begin"
-                            : `${formatKs(badge.progressAmount)} / ${formatKs(badge.annualThreshold)} Ks`
-                          : `${badge.progressAmount} / ${badge.challengeDayThreshold} days`}
-                      </span>
-                    </div>
-                    <div
-                      aria-label={`Progress toward badge ${badge.index + 1}`}
-                      aria-valuemax="100"
-                      aria-valuemin="0"
-                      aria-valuenow={Math.round(badge.progressPercent)}
-                      className="badge-card-progress-track"
-                      role="progressbar"
-                    >
+                  <div className="badge-art-frame">
+                    {isRevealed ? (
                       <div
-                        className="badge-card-progress-fill"
-                        style={{ width: `${badge.progressPercent}%` }}
+                        aria-hidden="true"
+                        className="badge-food-art"
+                        style={{
+                          backgroundPosition: `${(badge.index % 4) * (100 / 3)}% ${Math.floor(badge.index / 4) * (100 / 3)}%`,
+                        }}
                       />
-                    </div>
+                    ) : (
+                      <div aria-hidden="true" className="badge-art-mystery">
+                        <span>??</span>
+                      </div>
+                    )}
                   </div>
-                  <span
-                    className={`badge-card-status ${badge.unlocked ? "badge-card-status-unlocked" : ""}`}
-                  >
-                    {badge.unlocked
-                      ? "Unlocked"
-                      : badge.source === "challenge"
-                        ? "Locked · complete days"
-                        : "Locked · keep saving"}
-                  </span>
-                </div>
-              </article>
-            ))}
+                  <div className="badge-card-details">
+                    <span className="badge-card-number">
+                      BADGE {String(badge.index + 1).padStart(2, "0")}
+                      {` · ${badge.source === "annual" ? "MONTHLY" : "30-DAY"}`}
+                      {isRevealed && ` · ${badge.category}`}
+                    </span>
+                    <h2 className="badge-card-name" lang="my">
+                      {isRevealed ? badge.name : "??"}
+                    </h2>
+                    <p className="badge-card-milestone">
+                      {badge.source === "annual"
+                        ? `${formatPercent(badge.thresholdPercent)} savings milestone`
+                        : `${badge.challengeDayThreshold} of 30 days`}
+                    </p>
+                    <div className="badge-card-progress">
+                      <div className="badge-card-progress-heading">
+                        <span>Progress</span>
+                        <span>
+                          {badge.source === "annual"
+                            ? badge.annualThreshold === null
+                              ? "Set a goal to begin"
+                              : `${formatKs(badge.progressAmount)} / ${formatKs(badge.annualThreshold)} Ks`
+                            : `${badge.progressAmount} / ${badge.challengeDayThreshold} days`}
+                        </span>
+                      </div>
+                      <div
+                        aria-label={`Progress toward badge ${badge.index + 1}`}
+                        aria-valuemax="100"
+                        aria-valuemin="0"
+                        aria-valuenow={Math.round(badge.progressPercent)}
+                        className="badge-card-progress-track"
+                        role="progressbar"
+                      >
+                        <div
+                          className="badge-card-progress-fill"
+                          style={{ width: `${badge.progressPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                    {isClaimed ? (
+                      <span className="badge-card-status badge-card-status-unlocked">
+                        Claimed
+                      </span>
+                    ) : badge.unlocked ? (
+                      <button
+                        className="badge-card-claim-button"
+                        disabled={Boolean(claimError)}
+                        onClick={() => {
+                          if (onClaimBadge(badge.index)) {
+                            setCelebrationBadge(badge);
+                          }
+                        }}
+                        type="button"
+                      >
+                        Claim badge
+                      </button>
+                    ) : (
+                      <span className="badge-card-status">
+                        {badge.source === "challenge"
+                          ? "Locked · complete days"
+                          : "Locked · keep saving"}
+                      </span>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
       ))}
+      {celebrationBadge && (
+        <div className="badge-celebration-backdrop">
+          <section
+            aria-labelledby="badge-celebration-title"
+            aria-modal="true"
+            className="badge-celebration-modal"
+            role="dialog"
+          >
+            <div aria-hidden="true" className="badge-celebration-confetti">
+              {Array.from({ length: 14 }, (_, index) => (
+                <span
+                  key={index}
+                  style={{ left: `${5 + index * 6.8}%` }}
+                />
+              ))}
+            </div>
+            <button
+              aria-label="Close congratulations"
+              className="badge-celebration-close"
+              onClick={() => setCelebrationBadge(null)}
+              ref={celebrationCloseRef}
+              type="button"
+            >
+              ×
+            </button>
+            <div
+              aria-hidden="true"
+              className="badge-celebration-art"
+              style={{
+                backgroundPosition: `${(celebrationBadge.index % 4) * (100 / 3)}% ${Math.floor(celebrationBadge.index / 4) * (100 / 3)}%`,
+              }}
+            />
+            <span className="badge-celebration-kicker">A little win!</span>
+            <h2 id="badge-celebration-title">Congratulations!</h2>
+            <p>
+              {claimedBadgeIds.includes(celebrationBadge.index)
+                ? "You claimed "
+                : "You unlocked "}
+              <strong lang="my">{celebrationBadge.name}</strong>
+              {claimedBadgeIds.includes(celebrationBadge.index)
+                ? "."
+                : "! Claim it to save it to your collection."}
+            </p>
+            {claimError && (
+              <p className="badge-celebration-error" role="alert">
+                {claimError}
+              </p>
+            )}
+            <p className="badge-celebration-note">
+              Keep going and earn your next food badge!
+            </p>
+            {claimedBadgeIds.includes(celebrationBadge.index) ? (
+              <button
+                className="annual-primary-button"
+                onClick={() => setCelebrationBadge(null)}
+                type="button"
+              >
+                Awesome!
+              </button>
+            ) : (
+              <div className="badge-celebration-actions">
+                <button
+                  className="annual-primary-button"
+                  disabled={Boolean(claimError)}
+                  onClick={() => onClaimBadge(celebrationBadge.index)}
+                  type="button"
+                >
+                  Claim badge
+                </button>
+                <button
+                  className="annual-text-button"
+                  onClick={() => setCelebrationBadge(null)}
+                  type="button"
+                >
+                  Maybe later
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
       <p className="badge-page-footnote">
         Monthly-goal badges follow your savings goal. Challenge badges follow the
         number of completed days in your selected 30-day challenge.

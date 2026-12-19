@@ -7,6 +7,8 @@ function formatKs(amount) {
 }
 
 function HomeDashboard({
+  badgeClaimError,
+  claimedBadgeIds,
   challengeGoal,
   challengeName,
   challengeSavedAmount,
@@ -69,7 +71,9 @@ function HomeDashboard({
       ),
     [annualSavedAmount, completedDayCount, goal],
   );
-  const unlockedBadges = badges.filter(({ unlocked }) => unlocked);
+  const claimedBadges = badges.filter(({ index }) =>
+    claimedBadgeIds.includes(index),
+  );
 
   return (
     <section aria-labelledby="home-dashboard-title" className="home-dashboard">
@@ -200,21 +204,23 @@ function HomeDashboard({
         </article>
       </div>
 
-      <section aria-labelledby="home-achievements-title" className="home-achievements">
+      <section
+        aria-label="Your claimed badge collection"
+        className="home-achievements"
+      >
         <div className="home-achievements-heading">
           <div>
             <span className="annual-goal-eyebrow">YOUR ACHIEVEMENTS</span>
-            <h2 id="home-achievements-title">Unlocked badges</h2>
           </div>
-          <strong>
-            {unlockedBadges.length} / {BADGE_COUNT}
+          <strong aria-label={`${claimedBadges.length} of ${BADGE_COUNT} badges claimed`}>
+            {claimedBadges.length} / {BADGE_COUNT}
           </strong>
         </div>
-        {unlockedBadges.length > 0 ? (
-          <div aria-label="Unlocked badge icons" className="home-badge-icons">
-            {unlockedBadges.map((badge) => (
+        {claimedBadges.length > 0 ? (
+          <div aria-label="Claimed badge icons" className="home-badge-icons">
+            {claimedBadges.map((badge) => (
               <span
-                aria-label={`${badge.name} badge unlocked`}
+                aria-label={`${badge.name} badge claimed`}
                 className="home-badge-icon"
                 key={badge.index}
                 role="img"
@@ -226,10 +232,12 @@ function HomeDashboard({
             ))}
           </div>
         ) : (
-          <p className="home-summary-empty">
-            {loadError
-              ? "Challenge badges still follow completed days; annual badge progress is unavailable until your goal can be loaded."
-              : "Reach 12.5% of your monthly goal or complete 4 challenge days to earn your first food badge."}
+          <p
+            className="home-summary-empty"
+            role={badgeClaimError ? "alert" : undefined}
+          >
+            {badgeClaimError ||
+              "Claim an unlocked badge on the Badges page to add it to your collection."}
           </p>
         )}
         <button

@@ -187,6 +187,25 @@ button {
   box-shadow: 0 4px 12px rgb(189 102 135 / 22%);
 }
 
+.badge-nav-count {
+  display: inline-grid;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  margin-left: 0.35rem;
+  place-items: center;
+  border-radius: 9999px;
+  background: #a44d6e;
+  color: #fff;
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.challenge-nav-link-active .badge-nav-count {
+  background: #fff;
+  color: #873554;
+}
+
 .about-page {
   max-width: 48rem;
   margin: 2rem auto 0;
@@ -219,6 +238,16 @@ button {
   font-weight: 800;
   line-height: 1.8;
   text-wrap: balance;
+}
+
+.about-heading-piggy {
+  display: inline-block;
+  width: clamp(2.2rem, 7vw, 3.2rem);
+  height: auto;
+  margin-left: 0.3em;
+  overflow: visible;
+  vertical-align: -0.35em;
+  filter: drop-shadow(0 3px 4px rgb(135 53 84 / 14%));
 }
 
 .about-card {
@@ -295,6 +324,76 @@ button {
 
 .about-credit strong {
   color: #a44d6e;
+}
+
+.about-backup-card {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+  font-family: "DM Sans", sans-serif;
+  line-height: 1.55;
+}
+
+.about-backup-heading h2 {
+  color: #6d2948;
+  font-family: "Manrope", sans-serif;
+  font-size: clamp(1.1rem, 3vw, 1.4rem);
+  font-weight: 800;
+}
+
+.about-backup-heading p,
+.about-backup-note,
+.about-backup-confirmation p {
+  color: #8d5368;
+  font-size: 0.8rem;
+}
+
+.about-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.about-backup-actions > button {
+  flex: 1 1 12rem;
+}
+
+.about-backup-confirmation {
+  display: grid;
+  gap: 0.8rem;
+  border: 1px solid #e8b3c5;
+  border-radius: 1rem;
+  background: #fff7fa;
+  padding: 1rem;
+}
+
+.about-backup-confirmation h3 {
+  color: #6d2948;
+  font-family: "Manrope", sans-serif;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.about-backup-confirmation strong {
+  overflow-wrap: anywhere;
+}
+
+.about-backup-status,
+.about-backup-error {
+  border-radius: 0.8rem;
+  padding: 0.7rem 0.85rem;
+  font-size: 0.78rem;
+}
+
+.about-backup-status {
+  background: #fff0f5;
+  color: #873554;
+}
+
+.about-backup-error {
+  border: 1px solid #efb6c8;
+  background: #fff7fa;
+  color: #873554;
 }
 
 .annual-goal-page {
@@ -855,9 +954,9 @@ button {
 }
 
 .home-dashboard {
-  max-width: 62rem;
-  margin: 2rem auto 0;
-  padding-bottom: 2rem;
+  max-width: 64rem;
+  margin: clamp(1.25rem, 3vw, 2rem) auto 0;
+  padding-bottom: 3rem;
 }
 
 .home-dashboard-heading {
@@ -866,8 +965,23 @@ button {
   text-align: center;
 }
 
+.home-dashboard-heading .about-kicker {
+  border-color: #f5cad9;
+  background: linear-gradient(135deg, #fff 0%, #ffe8f0 100%);
+  box-shadow: 0 5px 16px rgb(189 102 135 / 10%);
+  color: #a44d6e;
+}
+
+.home-dashboard-heading .about-kicker::before {
+  content: "✿";
+  margin-right: 0.35rem;
+  color: #d65f88;
+}
+
 .home-dashboard-heading h1 {
-  color: #873554;
+  background: linear-gradient(105deg, #873554 15%, #c34f7a 85%);
+  background-clip: text;
+  color: transparent;
   font-family: "Manrope", sans-serif;
   font-size: clamp(1.7rem, 4vw, 2.5rem);
   font-weight: 800;
@@ -897,10 +1011,37 @@ button {
 }
 
 .home-summary-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
   min-height: 16rem;
   flex-direction: column;
   align-items: flex-start;
+  border-color: #f7ccdb;
+  background: linear-gradient(145deg, rgb(255 255 255 / 96%), #fff0f5);
+  box-shadow: 0 14px 34px rgb(189 102 135 / 12%);
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.home-summary-card::before {
+  position: absolute;
+  z-index: -1;
+  top: -4.25rem;
+  right: -3.25rem;
+  width: 10rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 208 225 / 72%), rgb(255 208 225 / 0%) 72%);
+  content: "";
+  pointer-events: none;
+}
+
+.home-summary-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 38px rgb(189 102 135 / 17%);
 }
 
 .home-summary-card-heading,
@@ -926,13 +1067,15 @@ button {
   height: 2.7rem;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid #efd0db;
-  border-radius: 0.9rem;
-  background: #fff0f5;
-  color: #a44d6e;
+  border: 1px solid #f1bfd1;
+  border-radius: 1rem;
+  background: linear-gradient(145deg, #fff7fa, #fbdce8);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 90%);
+  color: #b34f73;
   font-family: "Manrope", sans-serif;
   font-size: 0.9rem;
   font-weight: 800;
+  transform: rotate(3deg);
 }
 
 .home-summary-primary {
@@ -952,17 +1095,18 @@ button {
 
 .home-summary-progress-track {
   width: 100%;
-  height: 0.6rem;
+  height: 0.65rem;
   margin-top: 0.65rem;
   overflow: hidden;
   border-radius: 9999px;
-  background: #f7dce6;
+  background: #f9dce7;
+  box-shadow: inset 0 1px 2px rgb(135 53 84 / 7%);
 }
 
 .home-summary-progress-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #e99ab8, #bd6687);
+  background: linear-gradient(90deg, #f19dbb, #cf5f88);
   transition: width 240ms ease;
 }
 
@@ -977,6 +1121,15 @@ button {
 .home-summary-card > .annual-secondary-button {
   margin-top: auto;
   padding-top: 0.8rem;
+  border-color: #f0c4d4;
+  background: #fff8fb;
+  box-shadow: 0 3px 9px rgb(189 102 135 / 8%);
+}
+
+.home-summary-card > .annual-secondary-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #e6a9c0;
+  background: #ffe8f0;
 }
 
 .home-dashboard-error {
@@ -991,20 +1144,37 @@ button {
 }
 
 .home-achievements {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   margin-top: 1rem;
+  border-color: #f5c7d8;
+  background: linear-gradient(120deg, rgb(255 255 255 / 94%), #fff0f6);
+  box-shadow: 0 14px 34px rgb(189 102 135 / 11%);
 }
 
-.home-achievements-heading h2 {
-  margin-top: 0.3rem;
-  color: #6d2948;
-  font-family: "Manrope", sans-serif;
-  font-size: 1.05rem;
-  font-weight: 800;
+.home-achievements::before {
+  position: absolute;
+  z-index: -1;
+  top: -4.5rem;
+  right: -2rem;
+  width: 11rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 211 227 / 72%), rgb(255 211 227 / 0%) 72%);
+  content: "";
+  pointer-events: none;
 }
 
 .home-achievements-heading > strong {
+  border: 1px solid #f1c4d4;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 78%);
+  padding: 0.4rem 0.7rem;
+  box-shadow: 0 3px 10px rgb(189 102 135 / 8%);
   color: #a44d6e;
   font-size: 0.85rem;
+  white-space: nowrap;
 }
 
 .home-badge-icons {
@@ -1015,18 +1185,52 @@ button {
 }
 
 .home-badge-icon {
-  width: 4.25rem;
+  width: 4.5rem;
   aspect-ratio: 3 / 2;
-  border: 1px solid rgb(189 102 135 / 20%);
-  border-radius: 0.7rem;
-  background-image: url("/badge-foods.jpg");
+  border: 1px solid #f1c5d5;
+  border-radius: 0.85rem;
+  background-color: #fff8fb;
+  background-image: url("/badge-foods-clean.png");
   background-repeat: no-repeat;
   background-size: 400% 400%;
-  box-shadow: 0 4px 12px rgb(135 53 84 / 10%);
+  box-shadow: 0 5px 13px rgb(135 53 84 / 11%);
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.home-badge-icon:nth-child(odd) {
+  transform: rotate(-2deg);
+}
+
+.home-badge-icon:nth-child(even) {
+  transform: rotate(2deg);
+}
+
+.home-badge-icon:hover {
+  transform: translateY(-3px) rotate(0) scale(1.04);
+  box-shadow: 0 9px 18px rgb(135 53 84 / 17%);
 }
 
 .home-achievements > .annual-text-button {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #f0c4d4;
+  border-radius: 9999px;
+  background: #fff8fb;
   margin-top: 1rem;
+  padding: 0.5rem 0.85rem;
+  text-decoration: none;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.home-achievements > .annual-text-button:hover {
+  transform: translateY(-1px);
+  border-color: #e6a9c0;
+  background: #ffe8f0;
 }
 
 .badge-page {
@@ -1082,6 +1286,7 @@ button {
 }
 
 .badge-card {
+  position: relative;
   overflow: hidden;
   border: 1px solid rgb(189 102 135 / 16%);
   border-radius: 1.1rem;
@@ -1091,6 +1296,29 @@ button {
     transform 180ms ease,
     border-color 180ms ease,
     box-shadow 180ms ease;
+}
+
+.badge-card-open {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.badge-card-open:focus-visible {
+  outline: 3px solid #a44d6e;
+  outline-offset: -3px;
+}
+
+.badge-art-frame,
+.badge-card-details {
+  pointer-events: none;
 }
 
 .badge-card-unlocked {
@@ -1103,15 +1331,16 @@ button {
   overflow: hidden;
   aspect-ratio: 3 / 2;
   border-bottom: 1px solid rgb(189 102 135 / 12%);
-  background: #100d0b;
+  background: linear-gradient(145deg, #fff8fb, #fae8ef);
 }
 
 .badge-food-art {
   position: absolute;
   inset: 0;
-  background-image: url("/badge-foods.jpg");
+  background-image: url("/badge-foods-clean.png");
   background-repeat: no-repeat;
   background-size: 400% 400%;
+  filter: drop-shadow(0 3px 4px rgb(75 30 47 / 18%));
   transition:
     filter 220ms ease,
     transform 220ms ease;
@@ -1144,30 +1373,6 @@ button {
   font-size: 2rem;
   font-weight: 800;
   box-shadow: 0 5px 16px rgb(135 53 84 / 12%);
-}
-
-.badge-state-icon {
-  position: absolute;
-  top: 0.55rem;
-  right: 0.55rem;
-  display: grid;
-  width: 1.8rem;
-  height: 1.8rem;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 70%);
-  border-radius: 9999px;
-  background: rgb(255 255 255 / 92%);
-  color: #8d5368;
-  box-shadow: 0 3px 10px rgb(40 20 30 / 18%);
-}
-
-.badge-state-icon > svg {
-  width: 1rem;
-  height: 1rem;
-}
-
-.badge-card-unlocked .badge-state-icon {
-  color: #a44d6e;
 }
 
 .badge-card-details {
@@ -1247,6 +1452,180 @@ button {
 .badge-card-status-unlocked {
   background: #fff0f5;
   color: #a44d6e;
+}
+
+.badge-card-claim-button {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  margin-top: auto;
+  border: 1px solid #bd6687;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #bd6687, #a44d6e);
+  padding: 0.4rem 0.65rem;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgb(189 102 135 / 20%);
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.badge-card-claim-button:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgb(189 102 135 / 30%);
+}
+
+.badge-card-claim-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.badge-celebration-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 1rem;
+  background: rgb(47 24 36 / 58%);
+  backdrop-filter: blur(7px);
+  animation: badge-celebration-fade-in 180ms ease-out both;
+}
+
+.badge-celebration-modal {
+  position: relative;
+  width: min(100%, 27rem);
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 90%);
+  border-radius: 1.5rem;
+  background:
+    radial-gradient(ellipse at 50% 0, rgb(255 235 242 / 96%), transparent 58%),
+    #fff;
+  padding: 2rem 1.5rem 1.5rem;
+  box-shadow: 0 24px 80px rgb(34 13 24 / 30%);
+  text-align: center;
+  animation: badge-celebration-pop 460ms cubic-bezier(0.18, 0.8, 0.25, 1.2) both;
+}
+
+.badge-celebration-close {
+  position: absolute;
+  z-index: 2;
+  top: 0.65rem;
+  right: 0.7rem;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 78%);
+  color: #873554;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.badge-celebration-art {
+  position: relative;
+  z-index: 1;
+  width: 7rem;
+  aspect-ratio: 3 / 2;
+  margin: 0 auto 0.8rem;
+  border: 3px solid #fff;
+  border-radius: 1.1rem;
+  background-image: url("/badge-foods-clean.png");
+  background-repeat: no-repeat;
+  background-size: 400% 400%;
+  box-shadow: 0 8px 25px rgb(135 53 84 / 18%);
+  animation: badge-celebration-art-pop 620ms 120ms cubic-bezier(0.18, 0.8, 0.25, 1.35) both;
+}
+
+.badge-celebration-kicker {
+  position: relative;
+  z-index: 1;
+  color: #a44d6e;
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.badge-celebration-modal h2 {
+  position: relative;
+  z-index: 1;
+  margin-top: 0.25rem;
+  color: #873554;
+  font-family: "Manrope", sans-serif;
+  font-size: 1.7rem;
+  font-weight: 800;
+}
+
+.badge-celebration-modal > p {
+  position: relative;
+  z-index: 1;
+  margin-top: 0.45rem;
+  color: #6d2948;
+  font-size: 0.9rem;
+}
+
+.badge-celebration-modal > p > strong {
+  font-family: "Noto Sans Myanmar", "Myanmar Text", "Padauk", sans-serif;
+}
+
+.badge-celebration-note {
+  margin-bottom: 1.1rem;
+  color: #8d5368 !important;
+  font-size: 0.76rem !important;
+}
+
+.badge-celebration-error {
+  color: #873554 !important;
+  font-size: 0.76rem !important;
+}
+
+.badge-celebration-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem 1rem;
+}
+
+.badge-celebration-modal > .annual-primary-button {
+  position: relative;
+  z-index: 1;
+}
+
+.badge-celebration-confetti {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 13rem;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.badge-celebration-confetti > span {
+  position: absolute;
+  top: -0.75rem;
+  width: 0.45rem;
+  height: 0.75rem;
+  border-radius: 0.15rem;
+  background: #e99ab8;
+  animation: badge-confetti-fall 1.5s ease-in both;
+}
+
+.badge-celebration-confetti > span:nth-child(3n) {
+  background: #f0c66c;
+  animation-delay: 80ms;
+}
+
+.badge-celebration-confetti > span:nth-child(3n + 1) {
+  background: #8ac7ae;
+  animation-delay: 150ms;
 }
 
 .badge-page-footnote {
@@ -1849,6 +2228,9 @@ button {
 .day-card:focus-visible,
 .reset-button:focus-visible,
 .challenge-nav-link:focus-visible,
+.badge-card-open:focus-visible,
+.badge-card-claim-button:focus-visible,
+.badge-celebration-close:focus-visible,
 .mobile-nav-toggle:focus-visible,
 .challenge-picker-option:focus-visible,
 .challenge-delete-button:focus-visible,
@@ -1937,6 +2319,49 @@ button {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes badge-celebration-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes badge-celebration-pop {
+  from {
+    opacity: 0;
+    transform: translateY(1.2rem) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes badge-celebration-art-pop {
+  from {
+    transform: scale(0.5) rotate(-12deg);
+  }
+  to {
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes badge-confetti-fall {
+  from {
+    opacity: 0;
+    transform: translateY(0) rotate(0);
+  }
+  12% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(15rem) rotate(540deg);
   }
 }
 
